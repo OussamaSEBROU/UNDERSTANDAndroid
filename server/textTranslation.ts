@@ -1,4 +1,5 @@
 import { type TargetLanguageCode, targetLanguageByCode } from "../shared/translation";
+import { readShared, writeShared } from "./translationStore";
 import { PersistentQuotaLedger } from "./persistentQuotaLedger";
 import { FreeQuotaGovernor, QuotaLimitError } from "./quotaGovernor";
 
@@ -240,13 +241,19 @@ export const translateBatch = async ({
   if (!apiKey) throw new TextTranslationError("GEMINI_API_KEY is not set on the server.", 500);
 
   const language = targetLanguageByCode(targetLanguage);
-  const key = `${videoId}:${targetLanguage}:${modelName()}:${hash(units.map(unit => `${unit.id}|${unit.text}`).join("\n"))}`;
+  const key = `${videoId}:${targetLanguage}:${hash(units.map(unit => `${unit.id}|${unit.text}`).join("\n"))}`;
   const hit = cache.get(key);
   if (hit && hit.expiresAt > Date.now()) return { translations: hit.value, cached: true };
   const pending = inflight.get(key);
   if (pending) return { translations: await pending, cached: true };
 
+  let reused = false;
   const job = (async () => {
+    const saved = await readShared<[number, string][]>(key);
+    if (saved) {
+      reused = true;
+      return new Map(saved);
+    }
     let result = await callModel(apiKey, language.label, units, before, after);
     const missing = units.filter(unit => !result.has(unit.id));
     if (missing.length > 0 && missing.length < units.length) {
@@ -264,12 +271,13 @@ export const translateBatch = async ({
     const value = await job;
     if (units.every(unit => value.has(unit.id))) {
       cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, value });
+      if (!reused) await writeShared(key, Array.from(value));
       if (cache.size > MAX_CACHE_ENTRIES) {
         const oldest = cache.keys().next().value;
         if (oldest) cache.delete(oldest);
       }
     }
-    return { translations: value, cached: false };
+    return { translations: value, cached: reused };
   } finally {
     inflight.delete(key);
   }

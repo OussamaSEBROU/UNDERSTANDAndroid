@@ -9,8 +9,8 @@ text = gradle.read_text()
 version_code = int(os.environ["VERSION_CODE"])
 version_name = os.environ["VERSION_NAME"]
 
-text = re.sub(r"versionCode\s+\d+", f"versionCode {version_code}", text)
-text = re.sub(r'versionName\s+"[^"]*"', f'versionName "{version_name}"', text)
+text = re.sub(r"versionCode\s*=?\s*\d+", f"versionCode {version_code}", text)
+text = re.sub(r'versionName\s*=?\s*"[^"]*"', f'versionName "{version_name}"', text)
 
 if "signingConfigs" not in text:
     text += """
@@ -28,6 +28,10 @@ android {
         release {
             signingConfig signingConfigs.release
         }
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
 }
 """

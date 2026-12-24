@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { type SubtitleCue, TRANSLATION_LANGUAGES, type TargetLanguageCode, targetLanguageByCode } from "../shared/translation";
 import { PersistentQuotaLedger } from "./persistentQuotaLedger";
 import { QuotaLimitError } from "./quotaGovernor";
+import { readShared, writeShared } from "./translationStore";
 import { extractYoutubeVideoId, VideoTranslationError } from "./videoTranslation";
 
 const INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -215,6 +216,15 @@ class ProviderRateLimitError extends Error {
 }
 
 async function start(job: StreamJob) {
+  const saved = await readShared<SubtitleCue[]>(`s:${job.key}`);
+  if (saved) {
+    for (const cue of saved) appendCue(job, cue);
+    job.state = "complete";
+    job.finalEvent = { type: "complete", cueCount: job.cues.length, cached: true };
+    finishSubscribers(job, job.finalEvent);
+    activeJobs.delete(job.key);
+    return;
+  }
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     job.state = "waiting";
@@ -229,6 +239,7 @@ async function start(job: StreamJob) {
     await quotaLedger.settle(reservation, actualTotalTokens);
     job.cues.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs).forEach((cue, index) => (cue.id = index));
     completedCache.set(job.key, { expiresAt: Date.now() + CACHE_TTL_MS, cues: job.cues });
+    if (job.cues.length > 0) await writeShared(`s:${job.key}`, job.cues);
     job.state = "complete";
     job.finalEvent = { type: "complete", cueCount: job.cues.length, cached: false };
     finishSubscribers(job, job.finalEvent);

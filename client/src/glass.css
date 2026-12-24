@@ -95,3 +95,19 @@ html, body { background: #b9d0ea; }
 .g-steps .is-active span { background: linear-gradient(100deg, var(--g-muted) 35%, rgba(29, 99, 255, 0.2) 50%, var(--g-muted) 65%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: g-shimmer 1.6s linear infinite; }
 @keyframes g-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) { .g-steps .is-active span { animation: none; color: var(--g-muted); } }
+
+html, body { overflow-x: clip; }
+.g-card, .g-intro-card { overflow: clip; }
+.g-hero { position: relative; text-align: center; padding: 6px 52px; }
+.g-hero .g-wordmark { padding: 0; font-size: 2rem; line-height: 1.2; }
+.g-tagline { font-size: 0.72rem; font-weight: 300; letter-spacing: 0.08em; color: var(--g-muted); }
+.g-hero-lang { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); }
+.has-video .g-hero { order: -3; }
+.has-video .g-player-card { order: -2; }
+.has-video .g-status { order: -1; }
+.g-history { display: grid; gap: 10px; }
+.g-history h2 { font-size: 0.85rem; font-weight: 700; color: var(--g-ink); }
+.g-history button { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 18px; text-align: start; }
+.g-history img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; flex: none; }
+.g-history span { min-width: 0; font-size: 0.8rem; font-weight: 600; color: var(--g-ink); }
+.g-history small { display: block; font-weight: 400; color: var(--g-muted); }

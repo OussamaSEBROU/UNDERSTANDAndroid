@@ -25,6 +25,8 @@ type PlayerInstance = {
   destroy: () => void;
   playVideo: () => void;
   pauseVideo: () => void;
+  unloadModule?: (name: string) => void;
+  getVideoData?: () => { title?: string };
 };
 
 type PlayerReadyEvent = {
@@ -41,6 +43,11 @@ declare global {
     onYouTubeIframeAPIReady?: () => void;
   }
 }
+
+const hideNativeCaptions = (player: PlayerInstance) => {
+  player.unloadModule?.("captions");
+  player.unloadModule?.("cc");
+};
 
 let apiReady: Promise<YouTubeApi> | null = null;
 
@@ -87,7 +94,7 @@ type YouTubeStageProps = {
 type SubtitleSize = "tiny" | "small" | "medium" | "large";
 
 const subtitleSizeClasses: Record<SubtitleSize, string> = {
-  tiny: "text-xs sm:text-sm md:text-base",
+  tiny: "text-[10px] sm:text-xs md:text-sm",
   small: "text-sm sm:text-base md:text-lg",
   medium: "text-base sm:text-lg md:text-xl",
   large: "text-lg sm:text-xl md:text-2xl",
@@ -122,6 +129,19 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
   const [duration, setDuration] = useState(0);
   const activeCue = useVideoSync(playerRef, cues, { offsetMs: syncOffsetMs });
 
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const releaseScrub = (value: number) => {
+    seekTo(value);
+    window.setTimeout(() => setScrub(null), 600);
+  };
+  const skip = (side: "back" | "forward") => {
+    seekBy(getDoubleTapSeekOffset(side));
+    setFlash(side === "back" ? "−10" : "+10");
+    window.setTimeout(() => setFlash(null), 500);
+    reveal();
+  };
+
   // Zen mode: controls fade out shortly after the last touch while playing.
   useEffect(() => {
     if (!isPlaying || menuOpen) return;
@@ -151,7 +171,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
     const now = Date.now();
     const lastTap = lastTouchRef.current;
     if (lastTap?.side === side && now - lastTap.timestamp < 320) {
-      seekBy(getDoubleTapSeekOffset(side));
+      skip(side);
       lastTouchRef.current = null;
       return;
     }
@@ -235,6 +255,12 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
               if (disposed) return;
               playerRef.current = event.target;
               setIsPlayerReady(true);
+              hideNativeCaptions(event.target);
+            },
+            onStateChange: (event: PlayerReadyEvent) => {
+              hideNativeCaptions(event.target);
+              const title = event.target.getVideoData?.().title;
+              if (title) localStorage.setItem(`understand:title:${videoId}`, title);
             },
           },
         });
@@ -284,20 +310,29 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
               {isPlaying ? <Pause className="size-6" /> : <Play className="size-6" />}
             </button>
           )}
+          {showControls && (["back", "forward"] as const).map(side => (
+            <button key={side} type="button" dir="ltr" className={`g-chip-btn absolute top-1/2 z-30 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-xs font-black text-white ${side === "back" ? "left-[22%]" : "right-[22%]"}`} aria-label={side === "back" ? t.seekBack : t.seekForward} onClick={() => skip(side)}>
+              {side === "back" ? "−10" : "+10"}
+            </button>
+          ))}
+          {flash && <span dir="ltr" className={`pointer-events-none absolute top-[28%] z-30 text-lg font-black text-white ${flash === "+10" ? "right-[12%]" : "left-[12%]"}`}>{flash}</span>}
           <div onPointerDown={reveal} onInput={reveal} className={`g-zen ${showControls ? "" : "is-hidden"} absolute inset-x-3 bottom-3 z-30 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 backdrop-blur-md sm:inset-x-4 sm:bottom-4`} dir="ltr">
             <input
               type="range"
               min="0"
               max={Math.max(0, duration)}
               step="0.1"
-              value={Math.min(playbackTime, Math.max(0, duration))}
+              value={Math.min(scrub ?? playbackTime, Math.max(0, duration))}
               disabled={duration <= 0}
               aria-label={t.videoTimeline}
-              className="h-5 min-w-0 flex-1 cursor-pointer accent-[#9ec1ff] disabled:cursor-not-allowed"
-              onChange={event => seekTo(Number(event.currentTarget.value))}
+              className="h-8 touch-none min-w-0 flex-1 cursor-pointer accent-[#9ec1ff] disabled:cursor-not-allowed"
+              onChange={event => { const value = Number(event.currentTarget.value); setScrub(value); playerRef.current?.seekTo(value, false); }}
+              onPointerUp={event => releaseScrub(Number(event.currentTarget.value))}
+              onPointerCancel={event => releaseScrub(Number(event.currentTarget.value))}
+              onKeyUp={event => releaseScrub(Number(event.currentTarget.value))}
             />
           </div>
-          <div className={`g-zen ${showControls ? "" : "is-hidden"} absolute end-3 top-3 z-30`}>
+          <div className={`g-zen ${showControls ? "" : "is-hidden"} absolute top-3 z-30 ${isStageFullscreen ? "left-3" : "end-3"}`}>
             <DropdownMenu onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="g-chip-btn flex size-11 items-center justify-center rounded-full text-white sm:size-10" aria-label={t.subtitleSettings} title={t.subtitleSettings}>
@@ -349,12 +384,12 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          <button type="button" className="absolute inset-y-0 start-0 z-20 w-[27%] cursor-default bg-transparent" onClick={reveal} aria-label={t.seekBack} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("back"); }} onDoubleClick={() => seekBy(getDoubleTapSeekOffset("back"))} />
-          <button type="button" className="absolute inset-y-0 end-0 z-20 w-[27%] cursor-default bg-transparent" onClick={reveal} aria-label={t.seekForward} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("forward"); }} onDoubleClick={() => seekBy(getDoubleTapSeekOffset("forward"))} />
+          <button type="button" className="absolute inset-y-0 start-0 z-20 w-[27%] cursor-default bg-transparent" onClick={reveal} aria-label={t.seekBack} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("back"); }} onDoubleClick={() => skip("back")} />
+          <button type="button" className="absolute inset-y-0 end-0 z-20 w-[27%] cursor-default bg-transparent" onClick={reveal} aria-label={t.seekForward} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("forward"); }} onDoubleClick={() => skip("forward")} />
         </>
       )}
       {isStageFullscreen && (
-        <button type="button" className="g-chip-btn absolute end-3 top-3 z-40 flex size-11 items-center justify-center rounded-full text-white sm:end-4 sm:top-4 sm:size-10" onClick={() => void toggleFullscreen()} aria-label={t.exitFullscreen} title={t.exitFullscreen}>
+        <button type="button" className={`g-zen ${showControls ? "" : "is-hidden"} g-chip-btn absolute right-3 top-3 z-40 flex size-11 items-center justify-center rounded-full text-white sm:right-4 sm:top-4 sm:size-10`} onClick={() => void toggleFullscreen()} aria-label={t.exitFullscreen} title={t.exitFullscreen}>
           <Minimize2 className="size-4" aria-hidden="true" />
         </button>
       )}

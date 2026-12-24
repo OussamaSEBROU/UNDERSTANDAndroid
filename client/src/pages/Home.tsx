@@ -3,7 +3,7 @@ import { YouTubeStage } from "@/components/YouTubeStage";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiUrl, wakeServer } from "@/lib/api";
 import { fetchCaptionUnits, NoCaptionsError } from "@/lib/captions";
-import { loadCachedCues, saveCachedCues } from "@/lib/cueCache";
+import { loadCachedCues, listCachedVideos, saveCachedCues } from "@/lib/cueCache";
 import { syncCopy } from "@/lib/i18nSync";
 import { mergeProgressiveCues } from "@/lib/progressiveCues";
 import { parseSubtitleFile } from "@/lib/subtitleFile";
@@ -15,7 +15,7 @@ import {
   type SubtitleCue,
   type TargetLanguageCode,
 } from "../../../shared/translation";
-import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import "@/glass.css";
 
@@ -49,6 +49,7 @@ export default function Home() {
   const playheadMsRef = useRef(0);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const jobRef = useRef({ id: "", language: "" });
   const selectedLanguage = TRANSLATION_LANGUAGES.find(item => item.code === language) ?? TRANSLATION_LANGUAGES[0];
 
   useEffect(() => {
@@ -71,14 +72,14 @@ export default function Home() {
     return abortRef.current;
   };
 
-  const translateUnits = async (units: CaptionUnit[], id: string, controller: AbortController, sourceOrigin: Origin) => {
+  const translateUnits = async (units: CaptionUnit[], id: string, controller: AbortController, sourceOrigin: Origin, target = language) => {
     setOrigin(sourceOrigin);
     setPhase("translating");
     setProgress({ done: 0, total: 1 });
     let latest: SubtitleCue[] = [];
     await runTranslation({
       videoId: id,
-      targetLanguage: language,
+      targetLanguage: target,
       units,
       signal: controller.signal,
       getPlayheadMs: () => playheadMsRef.current,
@@ -91,7 +92,7 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (status === "complete") {
           setPhase("done");
-          saveCachedCues(id, language, latest, true);
+          saveCachedCues(id, target, latest, true);
         } else if (status === "daily") setPhase("daily");
         else if (status === "failed") setPhase("failed");
         else setPhase("translating");
@@ -99,11 +100,11 @@ export default function Home() {
     });
   };
 
-  const startLegacyStream = (controller: AbortController, id: string) => {
+  const startLegacyStream = (controller: AbortController, id: string, target = language) => {
     setPhase("legacy");
     const endpoint = new URL(apiUrl("/api/video/translate-stream"), window.location.origin);
     endpoint.searchParams.set("youtubeUrl", `https://www.youtube.com/watch?v=${id}`);
-    endpoint.searchParams.set("targetLanguage", language);
+    endpoint.searchParams.set("targetLanguage", target);
     const stream = new EventSource(endpoint);
     streamRef.current = stream;
     let terminal = false;
@@ -138,7 +139,7 @@ export default function Home() {
     };
   };
 
-  const begin = async (rawUrl = url) => {
+  const begin = async (rawUrl = url, target = language) => {
     const id = getYouTubeVideoId(rawUrl);
     if (!id) {
       setVideoId(null);
@@ -146,13 +147,14 @@ export default function Home() {
       return;
     }
     const controller = stopAll();
+    jobRef.current = { id, language: target };
     setLocalError(null);
     setCues([]);
     setVideoId(id);
     setOrigin(null);
     setProgress({ done: 0, total: 0 });
 
-    const cached = loadCachedCues(id, language);
+    const cached = loadCachedCues(id, target);
     if (cached?.complete && cached.cues.length > 0) {
       setCues(cached.cues);
       setPhase("cached");
@@ -161,7 +163,7 @@ export default function Home() {
 
     setPhase("fetching");
     try {
-      const result = await fetchCaptionUnits(id, language, controller.signal);
+      const result = await fetchCaptionUnits(id, target, controller.signal);
       if (controller.signal.aborted) return;
       if (result.alreadyInTarget) {
         setCues(buildCues(result.units, new Map(result.units.map(unit => [unit.id, unit.text]))));
@@ -169,10 +171,10 @@ export default function Home() {
         setPhase("official");
         return;
       }
-      await translateUnits(result.units, id, controller, result.origin);
+      await translateUnits(result.units, id, controller, result.origin, target);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (error instanceof NoCaptionsError) startLegacyStream(controller, id);
+      if (error instanceof NoCaptionsError) startLegacyStream(controller, id, target);
       else setPhase("failed");
     }
   };
@@ -207,7 +209,7 @@ export default function Home() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    const id = getYouTubeVideoId(url);
+    const id = getYouTubeVideoId(url) ?? videoId;
     if (!id) return setLocalError(sc.needVideoFirst);
     const units = parseSubtitleFile(await file.text());
     if (units.length === 0) return setLocalError(sc.fileError);
@@ -215,11 +217,30 @@ export default function Home() {
     setLocalError(null);
     setCues([]);
     setVideoId(id);
+    jobRef.current = { id, language };
     await translateUnits(units, id, controller, "file");
   };
 
   const busy = phase === "fetching" || phase === "translating" || phase === "legacy";
   const percent = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
+
+  const ready = phase === "done" || phase === "official" || phase === "cached";
+  useEffect(() => {
+    if (!ready) return;
+    setUrl(""); // free the field for the next video
+    const { id, language: target } = jobRef.current;
+    if (id && cues.length > 0) saveCachedCues(id, target, cues, true);
+  }, [ready]);
+
+  useEffect(() => {
+    if (videoId) window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [videoId]);
+
+  const openSaved = (id: string, target: string) => {
+    setLanguage(target as TargetLanguageCode);
+    void begin(`https://youtu.be/${id}`, target as TargetLanguageCode);
+  };
+  const history = listCachedVideos().filter(item => item.id !== videoId);
 
   const statusText: Record<Phase, string | null> = {
     idle: null,
@@ -241,7 +262,7 @@ export default function Home() {
       {showIntro && (
         <div className="g-intro" role="dialog" aria-modal="true">
           <div className="g-glass g-rings g-intro-card">
-            <div className="g-logo g-logo-lg" aria-hidden="true"><Sparkles className="size-9" /></div>
+            <div className="g-logo g-logo-lg" aria-hidden="true"><Languages className="size-9" /></div>
             <h2 className="g-title-sm">{sc.introTitle}</h2>
             <p className="g-muted">{sc.introBody}</p>
             <button type="button" className="g-btn" onClick={() => { localStorage.setItem(INTRO_KEY, "1"); setShowIntro(false); }}>{sc.start}</button>
@@ -249,11 +270,12 @@ export default function Home() {
         </div>
       )}
 
-      <div className="g-container">
+      <div className={`g-container ${videoId ? "has-video" : ""}`}>
         {!isFocusMode && (
-          <header className="g-glass g-header">
+          <header className="g-hero">
             <h1 className="g-wordmark" dir="ltr">Understand</h1>
-            <button type="button" onClick={toggleLanguage} aria-label={t.switchLanguage} title={t.switchLanguage} className="g-icon-btn">
+            <p className="g-tagline">{interfaceLanguage === "ar" ? "المعرفة بكل لغة" : "Knowledge in every language"}</p>
+            <button type="button" onClick={toggleLanguage} aria-label={t.switchLanguage} title={t.switchLanguage} className="g-icon-btn g-hero-lang">
               <Languages className="size-4" aria-hidden="true" />
               <span className="sr-only">{interfaceLanguage === "ar" ? "EN" : "ع"}</span>
             </button>
@@ -292,7 +314,7 @@ export default function Home() {
         )}
 
         {!isFocusMode && busy && (
-          <section className="g-glass g-card">
+          <section className="g-glass g-card g-status">
             <ProcessingSteps steps={[sc.stepFetching, phase === "legacy" ? sc.stepFallbackAudio : sc.stepTranslating, t.preparingNextSegment]} active={phase === "fetching" ? 0 : phase === "translating" && percent >= 90 ? 2 : 1} detail={phase === "translating" ? `${percent}%` : undefined} />
           </section>
         )}
@@ -301,7 +323,7 @@ export default function Home() {
           <section className="g-glass g-card g-status" role="alert">
             <div className="g-status-row">
               <p className="g-status-text">{statusText[phase]}</p>
-              {videoId && <button type="button" className="g-icon-btn" onClick={() => void begin()} aria-label={sc.retry} title={sc.retry}><RotateCcw className="size-4" /></button>}
+              {videoId && <button type="button" className="g-icon-btn" onClick={() => void begin(`https://youtu.be/${videoId}`)} aria-label={sc.retry} title={sc.retry}><RotateCcw className="size-4" /></button>}
             </div>
           </section>
         )}
@@ -321,6 +343,18 @@ export default function Home() {
             onPlayhead={seconds => { playheadMsRef.current = seconds * 1000; }}
           />
         </section>
+
+        {!isFocusMode && history.length > 0 && (
+          <section className="g-history">
+            <h2>{interfaceLanguage === "ar" ? "ترجماتك السابقة" : "Your translations"}</h2>
+            {history.map(item => (
+              <button key={`${item.id}:${item.language}`} type="button" className="g-glass" onClick={() => openSaved(item.id, item.language)}>
+                <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
+                <span dir="auto">{item.title}<small>{TRANSLATION_LANGUAGES.find(l => l.code === item.language)?.label}</small></span>
+              </button>
+            ))}
+          </section>
+        )}
 
         {!isFocusMode && <footer className="g-footer" dir="ltr">© 2026 Understand</footer>}
       </div>

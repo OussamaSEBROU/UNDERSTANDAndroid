@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { SubtitleCue } from "../../../shared/translation";
-import { Focus, Maximize2, Minimize2, Settings2, Undo2 } from "lucide-react";
+import { Focus, Maximize2, Minimize2, Pause, Play, Settings2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 type PlayerInstance = {
@@ -23,6 +23,8 @@ type PlayerInstance = {
   getPlaybackRate: () => number;
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
   destroy: () => void;
+  playVideo: () => void;
+  pauseVideo: () => void;
 };
 
 type PlayerReadyEvent = {
@@ -74,7 +76,7 @@ type YouTubeStageProps = {
   cues: SubtitleCue[];
   subtitleDirection: "rtl" | "ltr";
   isFocusMode: boolean;
-  isPreparingNext: boolean;
+  isLocked: boolean;
   onDurationChange: (duration: number) => void;
   onToggleFocusMode: () => void;
   syncOffsetMs: number;
@@ -91,7 +93,7 @@ const subtitleSizeClasses: Record<SubtitleSize, string> = {
   large: "text-lg sm:text-xl md:text-2xl",
 };
 
-export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, isPreparingNext, onDurationChange, onToggleFocusMode, syncOffsetMs, onSyncOffsetChange, onPlayhead }: YouTubeStageProps) {
+export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, isLocked, onDurationChange, onToggleFocusMode, syncOffsetMs, onSyncOffsetChange, onPlayhead }: YouTubeStageProps) {
   const { t, interfaceLanguage } = useLanguage();
   const sc = syncCopy[interfaceLanguage];
   const playheadRef = useRef(onPlayhead);
@@ -102,11 +104,34 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
   const lastTouchRef = useRef<{ side: "back" | "forward"; timestamp: number } | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
-  const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>("medium");
+  const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>("tiny");
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [touchedAt, setTouchedAt] = useState(0);
+  const showControls = controlsOpen || !isPlaying || menuOpen;
+  const reveal = () => { setControlsOpen(true); setTouchedAt(Date.now()); };
+  const tapStage = () => {
+    if (!showControls) return reveal();
+    if (isPlaying) playerRef.current?.pauseVideo();
+    else playerRef.current?.playVideo();
+    reveal();
+  };
   const [isStageFullscreen, setIsStageFullscreen] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const activeCue = useVideoSync(playerRef, cues, { offsetMs: syncOffsetMs });
+
+  // Zen mode: controls fade out shortly after the last touch while playing.
+  useEffect(() => {
+    if (!isPlaying || menuOpen) return;
+    const timer = window.setTimeout(() => setControlsOpen(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [isPlaying, menuOpen, touchedAt]);
+
+  useEffect(() => {
+    if (isLocked && isPlayerReady) playerRef.current?.pauseVideo();
+  }, [isLocked, isPlayerReady]);
 
   const seekTo = (seconds: number) => {
     const player = playerRef.current;
@@ -157,6 +182,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
       if (player && timestamp - lastRenderedAt > 120) {
         const currentTime = player.getCurrentTime();
         const nextDuration = player.getDuration();
+        setIsPlaying(player.getPlayerState() === 1);
         if (Number.isFinite(currentTime)) {
           setPlaybackTime(currentTime);
           playheadRef.current?.(currentTime);
@@ -182,6 +208,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
     let player: PlayerInstance | null = null;
     setPlayerError(null);
     setIsPlayerReady(false);
+    setIsPlaying(false);
     setPlaybackTime(0);
     setDuration(0);
     mountRef.current.replaceChildren();
@@ -193,7 +220,8 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
           videoId,
           playerVars: {
             autoplay: 0,
-            controls: 1,
+            controls: 0,
+            disablekb: 1,
             rel: 0,
             playsinline: 1,
             enablejsapi: 1,
@@ -248,9 +276,15 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
           <p className="border-s-2 border-[#9ec1ff] ps-3 text-sm font-semibold leading-relaxed text-white">{playerError}</p>
         </div>
       )}
-      {videoId && isPlayerReady && (
+      {videoId && isPlayerReady && !isLocked && (
         <>
-          <div className="absolute inset-x-3 bottom-3 z-30 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 backdrop-blur-md sm:inset-x-4 sm:bottom-4" dir="ltr">
+          <button type="button" className="absolute inset-0 z-10 bg-transparent" aria-label={t.playerLabel} onClick={tapStage} />
+          {showControls && (
+            <button type="button" className="g-chip-btn absolute left-1/2 top-1/2 z-30 flex size-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-white" aria-label={isPlaying ? "Pause" : "Play"} onClick={tapStage}>
+              {isPlaying ? <Pause className="size-6" /> : <Play className="size-6" />}
+            </button>
+          )}
+          <div onPointerDown={reveal} onInput={reveal} className={`g-zen ${showControls ? "" : "is-hidden"} absolute inset-x-3 bottom-3 z-30 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 backdrop-blur-md sm:inset-x-4 sm:bottom-4`} dir="ltr">
             <input
               type="range"
               min="0"
@@ -263,8 +297,8 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
               onChange={event => seekTo(Number(event.currentTarget.value))}
             />
           </div>
-          <div className="absolute end-3 top-3 z-30">
-            <DropdownMenu>
+          <div className={`g-zen ${showControls ? "" : "is-hidden"} absolute end-3 top-3 z-30`}>
+            <DropdownMenu onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="g-chip-btn flex size-11 items-center justify-center rounded-full text-white sm:size-10" aria-label={t.subtitleSettings} title={t.subtitleSettings}>
                   <Settings2 className="size-4" aria-hidden="true" />
@@ -315,8 +349,8 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          <button type="button" className="absolute inset-y-0 start-0 z-20 w-[27%] cursor-default bg-transparent" aria-label={t.seekBack} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("back"); }} onDoubleClick={() => seekBy(getDoubleTapSeekOffset("back"))} />
-          <button type="button" className="absolute inset-y-0 end-0 z-20 w-[27%] cursor-default bg-transparent" aria-label={t.seekForward} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("forward"); }} onDoubleClick={() => seekBy(getDoubleTapSeekOffset("forward"))} />
+          <button type="button" className="absolute inset-y-0 start-0 z-20 w-[27%] cursor-default bg-transparent" onClick={reveal} aria-label={t.seekBack} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("back"); }} onDoubleClick={() => seekBy(getDoubleTapSeekOffset("back"))} />
+          <button type="button" className="absolute inset-y-0 end-0 z-20 w-[27%] cursor-default bg-transparent" onClick={reveal} aria-label={t.seekForward} onPointerUp={event => { if (event.pointerType === "touch") handleSeekZoneTap("forward"); }} onDoubleClick={() => seekBy(getDoubleTapSeekOffset("forward"))} />
         </>
       )}
       {isStageFullscreen && (
@@ -331,10 +365,8 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
           </p>
         </div>
       )}
-      {videoId && isPreparingNext && !activeCue?.translated && (
-        <p className="pointer-events-none absolute inset-x-0 bottom-[18%] z-25 px-4 text-center text-[10px] font-bold uppercase tracking-[0.16em] text-white/60" role="status">
-          {t.preparingNextSegment}
-        </p>
+      {videoId && isLocked && (
+        <div className="absolute inset-0 z-40 bg-cover bg-center" style={{ backgroundImage: `url(https://i.ytimg.com/vi/${videoId}/hqdefault.jpg)` }} />
       )}
     </section>
   );

@@ -41,17 +41,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Add Capacitor (build-only, not committed)
-        run: pnpm add -D @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
+        run: pnpm add -D @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Build web app
         run: pnpm exec vite build
 
       - name: Create Android project
         run: |
+          python3 -m pip install --quiet --break-system-packages pillow
           pnpm exec cap add android
-          pnpm exec capacitor-assets generate --android \
-            --iconBackgroundColor '#b9d0ea' --iconBackgroundColorDark '#b9d0ea' \
-            --splashBackgroundColor '#b9d0ea' --splashBackgroundColorDark '#b9d0ea'
+          python3 scripts/android-icons.py
           pnpm exec cap sync android
 
       - name: Restore signing key

@@ -1,3 +1,4 @@
+import { ProcessingSteps } from "@/components/ProcessingSteps";
 import { YouTubeStage } from "@/components/YouTubeStage";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiUrl, wakeServer } from "@/lib/api";
@@ -14,7 +15,7 @@ import {
   type SubtitleCue,
   type TargetLanguageCode,
 } from "../../../shared/translation";
-import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, Minus, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import "@/glass.css";
 
@@ -181,10 +182,22 @@ export default function Home() {
     void begin();
   };
 
+  const showVideo = (value: string) => {
+    setUrl(value);
+    const id = getYouTubeVideoId(value);
+    if (!id || id === videoId) return;
+    stopAll();
+    setVideoId(id);
+    setCues([]);
+    setPhase("idle");
+    setOrigin(null);
+    setLocalError(null);
+  };
+
   const pasteFromClipboard = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      if (text) setUrl(text.trim());
+      if (text) showVideo(text.trim());
     } catch {
       // Clipboard permission denied: the user can paste manually.
     }
@@ -220,7 +233,6 @@ export default function Home() {
     daily: t.dailyCapacity,
     failed: progress.total > 0 ? sc.stepFailedSome : t.translationFailed,
   };
-  const originText: Record<Exclude<Origin, null>, string> = { auto: sc.sourceAuto, manual: sc.sourceManual, server: sc.sourceServer, file: sc.sourceFile };
 
   return (
     <div dir={direction} className="g-app min-h-screen w-full max-w-full overflow-x-clip">
@@ -240,13 +252,7 @@ export default function Home() {
       <div className="g-container">
         {!isFocusMode && (
           <header className="g-glass g-header">
-            <div className="g-brand">
-              <span className="g-logo" aria-hidden="true"><Sparkles className="size-5" /></span>
-              <div>
-                <p className="g-eyebrow">{t.liveSubtitleTranslation}</p>
-                <h1 className="g-brand-name">Understand</h1>
-              </div>
-            </div>
+            <h1 className="g-wordmark" dir="ltr">Understand</h1>
             <button type="button" onClick={toggleLanguage} aria-label={t.switchLanguage} title={t.switchLanguage} className="g-icon-btn">
               <Languages className="size-4" aria-hidden="true" />
               <span className="sr-only">{interfaceLanguage === "ar" ? "EN" : "ع"}</span>
@@ -261,7 +267,7 @@ export default function Home() {
             <form onSubmit={submit} className="g-form">
               <label className="sr-only" htmlFor="youtube-url">{t.youtubeUrlLabel}</label>
               <div className="g-input-wrap">
-                <input id="youtube-url" value={url} onChange={event => setUrl(event.target.value)} placeholder={t.youtubeUrlPlaceholder} inputMode="url" required className="g-input" dir="ltr" />
+                <input id="youtube-url" value={url} onChange={event => showVideo(event.target.value)} placeholder={t.youtubeUrlPlaceholder} inputMode="url" required className="g-input" dir="ltr" />
                 <button type="button" onClick={() => void pasteFromClipboard()} className="g-icon-btn g-input-btn" aria-label={sc.fromClipboard} title={sc.fromClipboard}>
                   <ClipboardPaste className="size-4" aria-hidden="true" />
                 </button>
@@ -285,18 +291,17 @@ export default function Home() {
           </section>
         )}
 
-        {!isFocusMode && statusText[phase] && (
-          <section className="g-glass g-card g-status" role="status">
+        {!isFocusMode && busy && (
+          <section className="g-glass g-card">
+            <ProcessingSteps steps={[sc.stepFetching, phase === "legacy" ? sc.stepFallbackAudio : sc.stepTranslating, t.preparingNextSegment]} active={phase === "fetching" ? 0 : phase === "translating" && percent >= 90 ? 2 : 1} detail={phase === "translating" ? `${percent}%` : undefined} />
+          </section>
+        )}
+
+        {!isFocusMode && (phase === "failed" || phase === "daily" || phase === "queue") && (
+          <section className="g-glass g-card g-status" role="alert">
             <div className="g-status-row">
               <p className="g-status-text">{statusText[phase]}</p>
-              {(phase === "failed" || phase === "daily") && videoId && (
-                <button type="button" className="g-icon-btn" onClick={() => void begin()} aria-label={sc.retry} title={sc.retry}><RotateCcw className="size-4" /></button>
-              )}
-            </div>
-            {phase === "translating" && <div className="g-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>}
-            <div className="g-chips">
-              {origin && <span className="g-chip">{originText[origin]}</span>}
-              {cues.length > 0 && <span className="g-chip">{cues.length} {sc.lines}</span>}
+              {videoId && <button type="button" className="g-icon-btn" onClick={() => void begin()} aria-label={sc.retry} title={sc.retry}><RotateCcw className="size-4" /></button>}
             </div>
           </section>
         )}
@@ -308,7 +313,7 @@ export default function Home() {
             cues={cues}
             subtitleDirection={selectedLanguage.dir}
             isFocusMode={isFocusMode}
-            isPreparingNext={busy}
+            isLocked={!(phase === "done" || phase === "official" || phase === "cached" || (!busy && cues.length > 0))}
             onDurationChange={() => undefined}
             onToggleFocusMode={() => setIsFocusMode(value => !value)}
             syncOffsetMs={syncOffsetMs}
@@ -317,23 +322,7 @@ export default function Home() {
           />
         </section>
 
-        {!isFocusMode && videoId && (
-          <section className="g-glass g-card">
-            <div className="g-sync-head">
-              <div>
-                <p className="g-card-title">{sc.syncTitle}</p>
-                <p className="g-muted g-small">{sc.syncHint}</p>
-              </div>
-              <span className="g-chip" dir="ltr">{syncOffsetMs > 0 ? "+" : ""}{syncOffsetMs} {sc.syncMs}</span>
-            </div>
-            <div className="g-sync-row">
-              <button type="button" className="g-icon-btn" onClick={() => changeOffset(Math.max(-3000, syncOffsetMs - 100))} aria-label={sc.syncEarlier}><Minus className="size-4" /></button>
-              <input type="range" min={-2000} max={2000} step={50} value={syncOffsetMs} onChange={event => changeOffset(Number(event.target.value))} className="g-range" dir="ltr" aria-label={sc.syncTitle} />
-              <button type="button" className="g-icon-btn" onClick={() => changeOffset(Math.min(3000, syncOffsetMs + 100))} aria-label={sc.syncLater}><Plus className="size-4" /></button>
-              <button type="button" className="g-link" onClick={() => changeOffset(0)}>{sc.syncReset}</button>
-            </div>
-          </section>
-        )}
+        {!isFocusMode && <footer className="g-footer" dir="ltr">© 2026 Understand</footer>}
       </div>
     </div>
   );

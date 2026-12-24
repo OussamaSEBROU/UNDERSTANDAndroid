@@ -33,7 +33,7 @@ for name, (legacy_px, adaptive_px) in DENSITIES.items():
 values = res / "values"
 values.mkdir(parents=True, exist_ok=True)
 (values / "understand_icon.xml").write_text(
-    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="understand_icon_bg">#B9D0EA</color>\n</resources>\n'
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="understand_icon_bg">#1552E8</color>\n</resources>\n'
 )
 
 adaptive = res / "mipmap-anydpi-v26"

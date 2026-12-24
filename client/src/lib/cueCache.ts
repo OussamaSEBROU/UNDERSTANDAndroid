@@ -34,3 +34,15 @@ export const saveCachedCues = (videoId: string, language: string, cues: Subtitle
     // Storage full or unavailable: translation still works, it is just not kept.
   }
 };
+
+export const listCachedVideos = () => {
+  try {
+    const index: string[] = JSON.parse(localStorage.getItem(INDEX_KEY) ?? "[]");
+    return index.map(key => {
+      const [id, language] = key.slice(PREFIX.length).split(":");
+      return { id, language, title: localStorage.getItem(`understand:title:${id}`) ?? "YouTube" };
+    });
+  } catch {
+    return [];
+  }
+};

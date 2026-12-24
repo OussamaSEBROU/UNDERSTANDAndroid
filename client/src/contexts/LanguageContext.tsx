@@ -9,12 +9,12 @@ type LanguageContextValue = {
 };
 
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
-const LANGUAGE_STORAGE_KEY = "understand-interface-language";
+const LANGUAGE_STORAGE_KEY = "understand-interface-language:v2";
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [interfaceLanguage, setInterfaceLanguage] = useState<InterfaceLanguage>(() => {
     const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    return stored === "en" ? "en" : "ar";
+    return stored === "ar" ? "ar" : "en";
   });
   const direction = interfaceLanguage === "ar" ? "rtl" : "ltr";
 

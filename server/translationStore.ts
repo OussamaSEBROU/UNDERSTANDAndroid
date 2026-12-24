@@ -1,0 +1,35 @@
+import { sql } from "drizzle-orm";
+import { getDb } from "./db";
+
+/** Permanent translations shared by all users: one video + language is paid for once. */
+let ready: Promise<unknown> | null = null;
+const open = async () => {
+  const db = await getDb();
+  if (!db) return null;
+  ready ??= db.execute(sql`CREATE TABLE IF NOT EXISTS translation_cache (cacheKey varchar(191) PRIMARY KEY, payload mediumtext NOT NULL, createdAt timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+  await ready;
+  return db;
+};
+
+export async function readShared<T>(key: string): Promise<T | null> {
+  try {
+    const db = await open();
+    if (!db) return null;
+    const [rows] = (await db.execute(sql`SELECT payload FROM translation_cache WHERE cacheKey = ${key}`)) as unknown as [{ payload: string }[]];
+    return rows[0] ? (JSON.parse(rows[0].payload) as T) : null;
+  } catch (error) {
+    ready = null;
+    console.warn("[Cache] read failed:", error);
+    return null;
+  }
+}
+
+export async function writeShared(key: string, value: unknown) {
+  try {
+    const db = await open();
+    await db?.execute(sql`INSERT IGNORE INTO translation_cache (cacheKey, payload) VALUES (${key}, ${JSON.stringify(value)})`);
+  } catch (error) {
+    ready = null;
+    console.warn("[Cache] write failed:", error);
+  }
+}

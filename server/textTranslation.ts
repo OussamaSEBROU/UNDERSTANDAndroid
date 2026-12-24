@@ -80,6 +80,7 @@ const SYSTEM_PROMPT = (language: string) =>
     "You are a professional subtitle translator.",
     `Translate every numbered line into ${language}.`,
     "The lines are consecutive pieces of one speaker's speech. A sentence can continue in the next line, so use the surrounding lines for meaning, but keep each translation in its own line and never move words between lines more than grammar requires.",
+    "Before translating, read all the lines to understand the topic and tone. Translate meaning and idioms in context, never word for word, and keep terminology consistent.",
     "Each translation must read naturally on a phone screen and stay close in length to its source line because it is shown only while that line is spoken.",
     "The source may be automatic captions: silently fix obvious recognition mistakes using context. Keep names, numbers and technical terms accurate.",
     "Never add explanations, notes, quotation marks or line numbers inside the text. If a line is only noise such as [Music] or applause, return an empty string for it.",

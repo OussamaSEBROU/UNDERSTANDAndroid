@@ -1,0 +1,29 @@
+services:
+  - type: web
+    runtime: node
+    name: understand
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm db:push && pnpm build
+    startCommand: pnpm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FREE_VIDEO_RPM
+        value: "1"
+      - key: FREE_VIDEO_TPM
+        value: "120000"
+      - key: FREE_VIDEO_RPD
+        value: "16"
+      - key: FREE_VIDEO_TPD
+        value: "600000"
+      - key: FREE_VIDEO_MAX_OUTPUT_TOKENS
+        value: "6144"
+      - key: FREE_VIDEO_FALLBACK_TOKENS
+        value: "100000"

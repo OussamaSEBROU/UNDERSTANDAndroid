@@ -179,3 +179,19 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 .g-contact label { display: grid; gap: 6px; font-size: 0.72rem; font-weight: 700; color: var(--g-muted); }
 .g-contact label small { justify-self: end; font-weight: 400; }
 .g-drawer-back { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; }
+
+.g-sheet { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; color: var(--g-ink); }
+.g-sheet-shade { position: absolute; inset: 0; background: rgba(10, 20, 50, 0.45); animation: g-fade 0.25s ease; }
+.g-sheet-panel { position: relative; width: min(100%, 30rem); max-height: 80vh; overflow-y: auto; margin: 10px; margin-bottom: calc(env(safe-area-inset-bottom) + 12px); padding: 18px; border-radius: 30px; border: 1px solid rgba(255, 255, 255, 0.8); background: linear-gradient(165deg, rgba(255, 255, 255, 0.96), rgba(208, 226, 255, 0.95)); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 20px 60px rgba(20, 40, 100, 0.4); animation: g-rise 0.25s ease; }
+.g-sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.g-sheet h2 { font-size: 1rem; font-weight: 800; }
+.g-options { display: grid; gap: 6px; }
+.g-options button { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.65); font-size: 0.9rem; }
+.g-options button[aria-checked="true"] { background: var(--g-ink); color: #fff; }
+.g-sheet-text { margin-bottom: 8px; font-size: 0.82rem; color: var(--g-muted); }
+.g-sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.g-sheet-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; border-radius: 99px; background: rgba(255, 255, 255, 0.85); font-weight: 700; font-size: 0.85rem; }
+.g-sheet-actions .is-danger { background: #c0283c; color: #fff; }
+@keyframes g-rise { from { transform: translateY(24px); opacity: 0; } }
+/* fine concentric rings behind the content */
+.g-wallpaper { background: repeating-radial-gradient(circle at 108% 24%, transparent 0 43px, rgba(29, 99, 255, 0.11) 43px 44px), repeating-radial-gradient(circle at -12% 78%, transparent 0 51px, rgba(255, 255, 255, 0.22) 51px 52px); }

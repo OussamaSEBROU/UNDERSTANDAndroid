@@ -46,3 +46,15 @@ export const listCachedVideos = () => {
     return [];
   }
 };
+
+/** Removes a video from this phone only; the shared server copy stays, so it costs no tokens to get back. */
+export const removeCachedVideo = (videoId: string, language: string) => {
+  try {
+    const key = `${PREFIX}${videoId}:${language}`;
+    localStorage.removeItem(key);
+    const index: string[] = JSON.parse(localStorage.getItem(INDEX_KEY) ?? "[]");
+    localStorage.setItem(INDEX_KEY, JSON.stringify(index.filter(item => item !== key)));
+  } catch {
+    // Storage unavailable: nothing to remove.
+  }
+};

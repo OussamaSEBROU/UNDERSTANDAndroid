@@ -4,7 +4,7 @@ import { YouTubeStage } from "@/components/YouTubeStage";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiUrl, wakeServer } from "@/lib/api";
 import { fetchCaptionUnits, NoCaptionsError } from "@/lib/captions";
-import { loadCachedCues, listCachedVideos, saveCachedCues } from "@/lib/cueCache";
+import { loadCachedCues, listCachedVideos, removeCachedVideo, saveCachedCues } from "@/lib/cueCache";
 import { syncCopy } from "@/lib/i18nSync";
 import { mergeProgressiveCues } from "@/lib/progressiveCues";
 import { parseSubtitleFile } from "@/lib/subtitleFile";
@@ -16,7 +16,7 @@ import {
   type SubtitleCue,
   type TargetLanguageCode,
 } from "../../../shared/translation";
-import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X, ArrowLeft, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import "@/glass.css";
 
@@ -244,6 +244,37 @@ export default function Home() {
   };
   const history = listCachedVideos().filter(item => item.id !== videoId);
 
+  const [, setHistoryVersion] = useState(0);
+  const removeSaved = (id: string, target: string) => {
+    if (!window.confirm(interfaceLanguage === "ar" ? "حذف هذه الترجمة من هاتفك؟" : "Delete this translation from your phone?")) return;
+    removeCachedVideo(id, target);
+    setHistoryVersion(value => value + 1);
+  };
+
+  const goHome = () => {
+    stopAll();
+    setVideoId(null);
+    setCues([]);
+    setPhase("idle");
+    setUrl("");
+    setLocalError(null);
+  };
+
+  // Android back button: close what is open, then go home, and only then leave the app.
+  const backRef = useRef(() => {});
+  backRef.current = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else if (menuOpen) setMenuOpen(false);
+    else if (showIntro) setShowIntro(false);
+    else if (isFocusMode) setIsFocusMode(false);
+    else if (videoId) goHome();
+    else (window as any).Capacitor?.Plugins?.App?.exitApp();
+  };
+  useEffect(() => {
+    const handle = (window as any).Capacitor?.Plugins?.App?.addListener("backButton", () => backRef.current());
+    return () => { void Promise.resolve(handle).then((listener: any) => listener?.remove()); };
+  }, []);
+
   const statusText: Record<Phase, string | null> = {
     idle: null,
     fetching: sc.stepFetching,
@@ -277,13 +308,13 @@ export default function Home() {
         onClose={() => setMenuOpen(false)}
         onNew={() => { setUrl(""); window.scrollTo({ top: 0 }); document.getElementById("youtube-url")?.focus(); }}
         onHistory={() => document.querySelector(".g-history")?.scrollIntoView({ behavior: "smooth" })}
-        onHelp={() => setShowIntro(true)}
       />
 
       <div className={`g-container ${videoId ? "has-video" : ""}`}>
         {!isFocusMode && (
           <header className="g-hero">
             <button type="button" className="g-icon-btn g-hero-menu" onClick={() => setMenuOpen(true)} aria-label="Menu"><Menu className="size-4" aria-hidden="true" /></button>
+            {videoId && <button type="button" className="g-icon-btn g-back" onClick={goHome} aria-label={interfaceLanguage === "ar" ? "رجوع" : "Back"}><ArrowLeft className="size-4 g-flip" aria-hidden="true" /></button>}
             <h1 className="g-wordmark" dir="ltr">Understand</h1>
             <p className="g-tagline">{interfaceLanguage === "ar" ? "المعرفة بكل لغة" : "Knowledge in every language"}</p>
             <button type="button" onClick={toggleLanguage} aria-label={t.switchLanguage} title={t.switchLanguage} className="g-icon-btn g-hero-lang">
@@ -367,10 +398,13 @@ export default function Home() {
           <section className="g-history">
             <h2>{interfaceLanguage === "ar" ? "ترجماتك السابقة" : "Your translations"}</h2>
             {history.map(item => (
-              <button key={`${item.id}:${item.language}`} type="button" className="g-glass" onClick={() => openSaved(item.id, item.language)}>
+              <div key={`${item.id}:${item.language}`} className="g-glass g-item">
+              <button type="button" onClick={() => openSaved(item.id, item.language)}>
                 <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
                 <span dir="auto">{item.title}<small>{TRANSLATION_LANGUAGES.find(l => l.code === item.language)?.label}</small></span>
               </button>
+              <button type="button" className="g-icon-btn" onClick={() => removeSaved(item.id, item.language)} aria-label={interfaceLanguage === "ar" ? "حذف" : "Delete"}><Trash2 className="size-4" aria-hidden="true" /></button>
+              </div>
             ))}
           </section>
         )}

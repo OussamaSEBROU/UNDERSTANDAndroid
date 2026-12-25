@@ -195,3 +195,4 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 @keyframes g-rise { from { transform: translateY(24px); opacity: 0; } }
 /* fine concentric rings behind the content */
 .g-wallpaper { background: repeating-radial-gradient(circle at 108% 24%, transparent 0 43px, rgba(29, 99, 255, 0.11) 43px 44px), repeating-radial-gradient(circle at -12% 78%, transparent 0 51px, rgba(255, 255, 255, 0.22) 51px 52px); }
+

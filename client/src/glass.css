@@ -8,7 +8,7 @@
   --g-border: rgba(255, 255, 255, 0.75);
   position: relative;
   color: var(--g-ink);
-  font-family: "IBM Plex Sans Arabic", "Montserrat", "Segoe UI", system-ui, sans-serif;
+  font-family: "Understand Arabic", "IBM Plex Sans Arabic", "Montserrat", "Segoe UI", system-ui, sans-serif;
   background: linear-gradient(160deg, #dbe8f6 0%, #b9d0ea 45%, #8fb0d8 100%);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -159,3 +159,23 @@ html, body { overflow-x: clip; }
 .g-focus .g-wordmark { color: #fff; font-size: 1.2rem; }
 .g-focus .g-focus-btn { background: rgba(255, 255, 255, 0.14); color: #fff; }
 @keyframes g-fade { from { opacity: 0; } }
+
+/* Arabic glyphs only; one regular weight for all so the text stays thin and clear. */
+@font-face { font-family: "Understand Arabic"; src: url("./Montserrat-Arabic-Regular.ttf") format("truetype"); font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Arabic", "Montserrat", system-ui, sans-serif; }
+/* a press must not replace the centring transform, or the button slips from under the finger */
+.g-hero .g-icon-btn { top: calc(50% - 20px); transform: none; }
+.g-hero .g-icon-btn:active { transform: scale(0.94); }
+.g-hero .g-back { inset-inline-start: 48px; position: absolute; }
+.g-history .g-item { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 18px; }
+.g-history .g-item > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; text-align: start; }
+.g-history .g-item > .g-icon-btn { flex: none; width: 40px; padding: 0; border-radius: 50%; color: #c0283c; }
+.g-guide { display: grid; gap: 10px; counter-reset: step; }
+.g-guide li { counter-increment: step; display: flex; gap: 12px; padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.65); font-size: 0.78rem; color: var(--g-muted); }
+.g-guide li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #1d63ff; color: #fff; font-weight: 800; }
+.g-guide strong { display: block; color: var(--g-ink); font-size: 0.86rem; }
+.g-contact-card { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 18px; background: var(--g-ink); color: #fff; font-size: 0.74rem; }
+.g-contact-card span { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.g-contact label { display: grid; gap: 6px; font-size: 0.72rem; font-weight: 700; color: var(--g-muted); }
+.g-contact label small { justify-self: end; font-weight: 400; }
+.g-drawer-back { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; }

@@ -1,3 +1,4 @@
+import { AppSidebar } from "@/components/AppSidebar";
 import { ProcessingSteps } from "@/components/ProcessingSteps";
 import { YouTubeStage } from "@/components/YouTubeStage";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -15,7 +16,7 @@ import {
   type SubtitleCue,
   type TargetLanguageCode,
 } from "../../../shared/translation";
-import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import "@/glass.css";
 
@@ -38,6 +39,7 @@ export default function Home() {
   const [videoId, setVideoId] = useState<string | null>(null);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
   const [isFocusMode, setIsFocusMode] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [origin, setOrigin] = useState<Origin>(null);
@@ -270,9 +272,18 @@ export default function Home() {
         </div>
       )}
 
+      <AppSidebar
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onNew={() => { setUrl(""); window.scrollTo({ top: 0 }); document.getElementById("youtube-url")?.focus(); }}
+        onHistory={() => document.querySelector(".g-history")?.scrollIntoView({ behavior: "smooth" })}
+        onHelp={() => setShowIntro(true)}
+      />
+
       <div className={`g-container ${videoId ? "has-video" : ""}`}>
         {!isFocusMode && (
           <header className="g-hero">
+            <button type="button" className="g-icon-btn g-hero-menu" onClick={() => setMenuOpen(true)} aria-label="Menu"><Menu className="size-4" aria-hidden="true" /></button>
             <h1 className="g-wordmark" dir="ltr">Understand</h1>
             <p className="g-tagline">{interfaceLanguage === "ar" ? "المعرفة بكل لغة" : "Knowledge in every language"}</p>
             <button type="button" onClick={toggleLanguage} aria-label={t.switchLanguage} title={t.switchLanguage} className="g-icon-btn g-hero-lang">
@@ -329,7 +340,15 @@ export default function Home() {
         )}
 
         <section className={isFocusMode ? "g-focus" : "g-glass g-card g-player-card"}>
-          {!isFocusMode && <p className="g-eyebrow g-eyebrow-dark">{sc.playerTitle}</p>}
+          <div className="g-player-bar">
+            {isFocusMode ? <span className="g-wordmark" dir="ltr">Understand</span> : <p className="g-eyebrow g-eyebrow-dark">{sc.playerTitle}</p>}
+            {(videoId || isFocusMode) && (
+              <button type="button" className="g-focus-btn" onClick={() => setIsFocusMode(value => !value)}>
+                {isFocusMode ? <X className="size-4" aria-hidden="true" /> : <Focus className="size-4" aria-hidden="true" />}
+                {isFocusMode ? t.exitFocusMode : t.focusMode}
+              </button>
+            )}
+          </div>
           <YouTubeStage
             videoId={videoId}
             cues={cues}

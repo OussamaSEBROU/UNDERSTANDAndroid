@@ -1,3 +1,4 @@
+import { GlassSheet } from "@/components/GlassSheet";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ProcessingSteps } from "@/components/ProcessingSteps";
 import { YouTubeStage } from "@/components/YouTubeStage";
@@ -16,7 +17,7 @@ import {
   type SubtitleCue,
   type TargetLanguageCode,
 } from "../../../shared/translation";
-import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X, ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X, ArrowLeft, Trash2, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import "@/glass.css";
 
@@ -35,11 +36,13 @@ export default function Home() {
   const { direction, interfaceLanguage, t, toggleLanguage } = useLanguage();
   const sc = syncCopy[interfaceLanguage];
   const [url, setUrl] = useState("");
-  const [language, setLanguage] = useState<TargetLanguageCode>("ar");
+  const [language, setLanguage] = useState<TargetLanguageCode>("en");
   const [videoId, setVideoId] = useState<string | null>(null);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<{ id: string; language: string; title: string } | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [origin, setOrigin] = useState<Origin>(null);
@@ -244,11 +247,9 @@ export default function Home() {
   };
   const history = listCachedVideos().filter(item => item.id !== videoId);
 
-  const [, setHistoryVersion] = useState(0);
-  const removeSaved = (id: string, target: string) => {
-    if (!window.confirm(interfaceLanguage === "ar" ? "حذف هذه الترجمة من هاتفك؟" : "Delete this translation from your phone?")) return;
-    removeCachedVideo(id, target);
-    setHistoryVersion(value => value + 1);
+  const removeSaved = () => {
+    if (toDelete) removeCachedVideo(toDelete.id, toDelete.language);
+    setToDelete(null);
   };
 
   const goHome = () => {
@@ -264,6 +265,8 @@ export default function Home() {
   const backRef = useRef(() => {});
   backRef.current = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
+    else if (pickerOpen) setPickerOpen(false);
+    else if (toDelete) setToDelete(null);
     else if (menuOpen) setMenuOpen(false);
     else if (showIntro) setShowIntro(false);
     else if (isFocusMode) setIsFocusMode(false);
@@ -303,6 +306,29 @@ export default function Home() {
         </div>
       )}
 
+      {pickerOpen && (
+        <GlassSheet title={sc.language} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setPickerOpen(false)}>
+          <div className="g-options" role="radiogroup">
+            {TRANSLATION_LANGUAGES.map(item => (
+              <button key={item.code} type="button" role="radio" aria-checked={item.code === language} onClick={() => { setLanguage(item.code); setPickerOpen(false); }}>
+                <span dir="auto">{item.label}</span>
+                {item.code === language && <Check className="size-4" aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+        </GlassSheet>
+      )}
+      {toDelete && (
+        <GlassSheet title={interfaceLanguage === "ar" ? "حذف الترجمة" : "Delete translation"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setToDelete(null)}>
+          <p dir="auto" className="g-sheet-text">{toDelete.title}</p>
+          <p className="g-sheet-text">{interfaceLanguage === "ar" ? "ستُحذف من هذا الهاتف فقط." : "It will be removed from this phone only."}</p>
+          <div className="g-sheet-actions">
+            <button type="button" onClick={() => setToDelete(null)}>{interfaceLanguage === "ar" ? "إلغاء" : "Cancel"}</button>
+            <button type="button" className="is-danger" onClick={removeSaved}><Trash2 className="size-4" aria-hidden="true" />{interfaceLanguage === "ar" ? "حذف" : "Delete"}</button>
+          </div>
+        </GlassSheet>
+      )}
+
       <AppSidebar
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
@@ -337,9 +363,9 @@ export default function Home() {
                 </button>
               </div>
               <label className="g-field-label" htmlFor="target-language">{sc.language}</label>
-              <select id="target-language" value={language} onChange={event => setLanguage(event.target.value as TargetLanguageCode)} className="g-input g-select">
-                {TRANSLATION_LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
-              </select>
+              <button type="button" id="target-language" className="g-input g-select text-start" aria-haspopup="dialog" onClick={() => setPickerOpen(true)}>
+                {TRANSLATION_LANGUAGES.find(item => item.code === language)?.label}
+              </button>
               <div className="g-actions">
                 <button type="submit" disabled={!url.trim() || busy} className="g-btn">
                   {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="size-4 g-flip" aria-hidden="true" />}
@@ -403,7 +429,7 @@ export default function Home() {
                 <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
                 <span dir="auto">{item.title}<small>{TRANSLATION_LANGUAGES.find(l => l.code === item.language)?.label}</small></span>
               </button>
-              <button type="button" className="g-icon-btn" onClick={() => removeSaved(item.id, item.language)} aria-label={interfaceLanguage === "ar" ? "حذف" : "Delete"}><Trash2 className="size-4" aria-hidden="true" /></button>
+              <button type="button" className="g-icon-btn" onClick={() => setToDelete(item)} aria-label={interfaceLanguage === "ar" ? "حذف" : "Delete"}><Trash2 className="size-4" aria-hidden="true" /></button>
               </div>
             ))}
           </section>

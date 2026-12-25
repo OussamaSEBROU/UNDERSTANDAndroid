@@ -316,7 +316,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
             </button>
           ))}
           {flash && <span dir="ltr" className={`pointer-events-none absolute top-[28%] z-30 text-lg font-black text-white ${flash === "+10" ? "right-[12%]" : "left-[12%]"}`}>{flash}</span>}
-          <div onPointerDown={reveal} onInput={reveal} className={`g-zen ${showControls ? "" : "is-hidden"} absolute inset-x-3 bottom-3 z-30 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 backdrop-blur-md sm:inset-x-4 sm:bottom-4`} dir="ltr">
+          <div onPointerDown={reveal} onInput={reveal} className={`g-zen ${showControls ? "" : "is-hidden"} absolute inset-x-3 ${isStageFullscreen ? "bottom-20" : "bottom-3"} z-30 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 backdrop-blur-md sm:inset-x-4`} dir="ltr">
             <input
               type="range"
               min="0"
@@ -332,7 +332,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
               onKeyUp={event => releaseScrub(Number(event.currentTarget.value))}
             />
           </div>
-          <div className={`g-zen ${showControls ? "" : "is-hidden"} absolute top-3 z-30 ${isStageFullscreen ? "left-3" : "end-3"}`}>
+          <div className={`g-zen ${showControls ? "" : "is-hidden"} absolute ${isStageFullscreen ? "top-10" : "top-3"} z-30 ${isStageFullscreen ? "left-3" : "end-3"}`}>
             <DropdownMenu onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="g-chip-btn flex size-11 items-center justify-center rounded-full text-white sm:size-10" aria-label={t.subtitleSettings} title={t.subtitleSettings}>
@@ -389,7 +389,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
         </>
       )}
       {isStageFullscreen && (
-        <button type="button" className={`g-zen ${showControls ? "" : "is-hidden"} g-chip-btn absolute right-3 top-3 z-40 flex size-11 items-center justify-center rounded-full text-white sm:right-4 sm:top-4 sm:size-10`} onClick={() => void toggleFullscreen()} aria-label={t.exitFullscreen} title={t.exitFullscreen}>
+        <button type="button" className={`g-zen ${showControls ? "" : "is-hidden"} g-chip-btn absolute right-3 top-10 z-40 flex size-11 items-center justify-center rounded-full text-white sm:right-4 sm:size-10`} onClick={() => void toggleFullscreen()} aria-label={t.exitFullscreen} title={t.exitFullscreen}>
           <Minimize2 className="size-4" aria-hidden="true" />
         </button>
       )}

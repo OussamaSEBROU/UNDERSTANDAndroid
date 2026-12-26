@@ -1,6 +1,8 @@
+import { deviceId } from "@/lib/api";
 import { GlassSheet } from "@/components/GlassSheet";
 import { setBackgroundWork } from "@/lib/backgroundTask";
-import { blockedUntil, recordVideo } from "@/lib/usageLimit";
+import { AccessForm } from "@/components/AccessForm";
+import { checkQuota, postJson, type Quota } from "@/lib/quota";
 import { loadPosition } from "@/lib/watchPosition";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ProcessingSteps } from "@/components/ProcessingSteps";
@@ -113,6 +115,7 @@ export default function Home() {
     const endpoint = new URL(apiUrl("/api/video/translate-stream"), window.location.origin);
     endpoint.searchParams.set("youtubeUrl", `https://www.youtube.com/watch?v=${id}`);
     endpoint.searchParams.set("targetLanguage", target);
+    endpoint.searchParams.set("device", deviceId());
     const stream = new EventSource(endpoint);
     streamRef.current = stream;
     let terminal = false;
@@ -147,11 +150,11 @@ export default function Home() {
     };
   };
 
-  const [notice, setNotice] = useState<"warn" | number | null>(null);
-  const isPaused = (video: string) => {
-    const until = blockedUntil(video);
-    if (until) setNotice(until);
-    return until > 0;
+  const [access, setAccess] = useState<Quota | null>(null);
+  const isPaused = async (video: string) => {
+    const quota = await checkQuota(video);
+    if (quota && !quota.allowed) setAccess(quota);
+    return quota?.allowed === false;
   };
 
   const begin = async (rawUrl = url, target = language) => {
@@ -161,7 +164,7 @@ export default function Home() {
       setLocalError(t.invalidLink);
       return;
     }
-    if (!loadCachedCues(id, target) && isPaused(`${id}:${target}`)) return;
+    if (!loadCachedCues(id, target) && (await isPaused(id))) return;
     const controller = stopAll();
     jobRef.current = { id, language: target };
     setLocalError(null);
@@ -226,7 +229,7 @@ export default function Home() {
     event.target.value = "";
     if (!file) return;
     const id = getYouTubeVideoId(url) ?? videoId;
-    if (id && isPaused(`${id}:${language}`)) return;
+    if (id && (await isPaused(id))) return;
     if (!id) return setLocalError(sc.needVideoFirst);
     const units = parseSubtitleFile(await file.text());
     if (units.length === 0) return setLocalError(sc.fileError);
@@ -246,7 +249,7 @@ export default function Home() {
     if (!ready) return;
     setUrl(""); // free the field for the next video
     const { id, language: target } = jobRef.current;
-    if (phase === "done" && id && recordVideo(`${id}:${target}`)) setNotice("warn");
+    if (phase === "done" && id) void postJson("/api/video-info", { video: id, title: localStorage.getItem(`understand:title:${id}`) ?? "", seconds: (cues[cues.length - 1]?.endMs ?? 0) / 1000 }).catch(() => undefined);
     if (id && cues.length > 0) saveCachedCues(id, target, cues, true);
   }, [ready]);
 
@@ -279,6 +282,7 @@ export default function Home() {
   backRef.current = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else if (pickerOpen) setPickerOpen(false);
+    else if (access) setAccess(null);
     else if (toDelete) setToDelete(null);
     else if (menuOpen) setMenuOpen(false);
     else if (showIntro) setShowIntro(false);
@@ -335,13 +339,9 @@ export default function Home() {
           </div>
         </GlassSheet>
       )}
-      {notice !== null && (
-        <GlassSheet title={notice === "warn" ? (interfaceLanguage === "ar" ? "استعمالك مرتفع" : "High usage") : interfaceLanguage === "ar" ? "توقف مؤقت" : "Short pause"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setNotice(null)}>
-          <p className="g-sheet-text">
-            {notice === "warn"
-              ? interfaceLanguage === "ar" ? "عالجت أكثر من 20 فيديو جديداً اليوم. بعد 40 فيديو تتوقف المعالجة لمدة ساعتين." : "You processed more than 20 new videos today. After 40, processing pauses for two hours."
-              : `${interfaceLanguage === "ar" ? "بلغت حد الاستعمال. تعود المعالجة على الساعة" : "You reached the usage limit. Processing resumes at"} ${new Date(notice).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. ${interfaceLanguage === "ar" ? "ترجماتك السابقة متاحة." : "Your saved translations stay available."}`}
-          </p>
+      {access && (
+        <GlassSheet title={interfaceLanguage === "ar" ? "طلب استعمال إضافي" : "Request more access"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setAccess(null)}>
+          <AccessForm quota={access} ar={interfaceLanguage === "ar"} />
         </GlassSheet>
       )}
       {toDelete && (
@@ -453,7 +453,7 @@ export default function Home() {
               <div key={`${item.id}:${item.language}`} className="g-glass g-item">
               <button type="button" onClick={() => openSaved(item.id, item.language)}>
                 <em className="g-thumb">
-                  <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
+                  <img src={`https://i.ytimg.com/vi/${item.id}/maxresdefault.jpg`} onLoad={e => { if (e.currentTarget.naturalWidth <= 120) e.currentTarget.src = `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`; }} alt="" loading="lazy" />
                   {(() => { const seen = loadPosition(item.id); return seen && seen.duration > 0 ? <i style={{ width: `${(seen.time / seen.duration) * 100}%` }} /> : null; })()}
                 </em>
                 <span dir="auto">{item.title}<small>{TRANSLATION_LANGUAGES.find(l => l.code === item.language)?.label}</small></span>

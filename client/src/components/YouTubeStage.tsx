@@ -1,3 +1,4 @@
+import { loadPosition, savePosition } from "@/lib/watchPosition";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useVideoSync } from "@/hooks/useVideoSync";
 import { syncCopy } from "@/lib/i18nSync";
@@ -203,6 +204,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
         const currentTime = player.getCurrentTime();
         const nextDuration = player.getDuration();
         setIsPlaying(player.getPlayerState() === 1);
+        if (videoId && player.getPlayerState() === 1) savePosition(videoId, player.getCurrentTime(), nextDuration);
         if (Number.isFinite(currentTime)) {
           setPlaybackTime(currentTime);
           playheadRef.current?.(currentTime);
@@ -241,6 +243,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
           playerVars: {
             autoplay: 0,
             controls: 0,
+            start: loadPosition(videoId)?.time ?? 0,
             disablekb: 1,
             rel: 0,
             playsinline: 1,

@@ -9,6 +9,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerVideoTranslationStream } from "../videoTranslationStream";
+import { registerUsage } from "../usage";
 import { registerTranslateRoutes } from "../translateRoutes";
 
 type RateLimitWindow = { count: number; resetAt: number };
@@ -60,7 +61,7 @@ async function startServer() {
 
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-app-key");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-app-key, x-device-id");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Vary", "Origin");
     if (req.method === "OPTIONS") return res.sendStatus(204);
@@ -97,6 +98,7 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerUsage(app);
   registerVideoTranslationStream(app);
   registerTranslateRoutes(app);
   // tRPC API

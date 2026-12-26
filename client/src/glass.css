@@ -196,3 +196,14 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 /* fine concentric rings behind the content */
 .g-wallpaper { background: repeating-radial-gradient(circle at 108% 24%, transparent 0 43px, rgba(29, 99, 255, 0.11) 43px 44px), repeating-radial-gradient(circle at -12% 78%, transparent 0 51px, rgba(255, 255, 255, 0.22) 51px 52px); }
 
+/* saved videos: large thumbnail cards */
+.g-history { gap: 16px; }
+.g-history h2 { font-size: 1rem; }
+.g-history .g-item { position: relative; display: block; padding: 8px 8px 12px; border-radius: 26px; }
+.g-history .g-item > button:first-child { width: 100%; flex-direction: column; align-items: stretch; gap: 10px; }
+.g-thumb { position: relative; display: block; overflow: hidden; border-radius: 19px; }
+.g-history .g-thumb img { display: block; width: 100%; border-radius: 0; }
+.g-thumb i { position: absolute; left: 0; bottom: 0; height: 4px; background: #1d63ff; box-shadow: 0 0 8px rgba(29, 99, 255, 0.8); }
+.g-history .g-item span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-inline: 8px; font-size: 0.86rem; line-height: 1.5; }
+.g-history small { width: fit-content; margin-top: 6px; padding: 2px 10px; border-radius: 99px; background: rgba(29, 99, 255, 0.12); color: #1d4fc4; font-size: 0.68rem; }
+.g-history .g-item > .g-icon-btn { position: absolute; top: 16px; inset-inline-end: 16px; width: 36px; height: 36px; }

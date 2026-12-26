@@ -1,6 +1,7 @@
 import { deviceId } from "@/lib/api";
 import { GlassSheet } from "@/components/GlassSheet";
 import { setBackgroundWork } from "@/lib/backgroundTask";
+import { DailyMeter } from "@/components/DailyMeter";
 import { AccessForm } from "@/components/AccessForm";
 import { checkQuota, postJson, type Quota } from "@/lib/quota";
 import { loadPosition } from "@/lib/watchPosition";
@@ -365,6 +366,7 @@ export default function Home() {
       <div className={`g-container ${videoId ? "has-video" : ""}`}>
         {!isFocusMode && (
           <header className="g-hero">
+            <DailyMeter ar={interfaceLanguage === "ar"} refresh={`${videoId}:${phase === "done" || phase === "cached"}`} />
             <button type="button" className="g-icon-btn g-hero-menu" onClick={() => setMenuOpen(true)} aria-label="Menu"><Menu className="size-4" aria-hidden="true" /></button>
             {videoId && <button type="button" className="g-icon-btn g-back" onClick={goHome} aria-label={interfaceLanguage === "ar" ? "رجوع" : "Back"}><ArrowLeft className="size-4 g-flip" aria-hidden="true" /></button>}
             <h1 className="g-wordmark" dir="ltr">Understand</h1>

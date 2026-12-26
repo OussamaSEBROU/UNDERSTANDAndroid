@@ -26,7 +26,7 @@ async function q<T = any>(query: SQL): Promise<T[]> {
 
 /** One row per model request: the source of RPM, RPD, TPM and TPD. */
 export function logCall(tokens = 0) {
-  void q(sql`INSERT INTO ul_calls (device, tokens, at) VALUES (${context.getStore() ?? "unknown"}, ${tokens}, ${Date.now()})`).catch(() => undefined);
+  void q(sql`INSERT INTO ul_calls (device, tokens, at) VALUES (${context.getStore() ?? "unknown"}, ${tokens}, ${Date.now()})`).catch(error => console.warn("[Usage] call not recorded:", error));
 }
 
 const deviceOf = (request: Request) => {
@@ -64,6 +64,25 @@ async function mail(to: string, subject: string, text: string) {
   if (!response.ok) throw new Error(`Mail ${response.status}`);
 }
 
+/** RPM/TPM are the last 60 seconds; the peaks are today's busiest minute. */
+function meter(rows: { device: string; m: number; r: number; t: number }[]) {
+  const now = Math.floor(Date.now() / 60_000);
+  const byMinute = new Map<number, { r: number; t: number }>();
+  for (const row of rows) {
+    const slot = byMinute.get(Number(row.m)) ?? { r: 0, t: 0 };
+    byMinute.set(Number(row.m), { r: slot.r + Number(row.r), t: slot.t + Number(row.t ?? 0) });
+  }
+  const out = { RPM: 0, TPM: 0, "Peak RPM": 0, "Peak TPM": 0, RPD: 0, TPD: 0 };
+  byMinute.forEach(({ r, t }, minute) => {
+    if (minute >= now - 1) { out.RPM = Math.max(out.RPM, r); out.TPM = Math.max(out.TPM, t); }
+    out["Peak RPM"] = Math.max(out["Peak RPM"], r);
+    out["Peak TPM"] = Math.max(out["Peak TPM"], t);
+    out.RPD += r;
+    out.TPD += t;
+  });
+  return out;
+}
+
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const isAdmin = (request: Request) => {
   const expected = process.env.ADMIN_KEY;
@@ -97,6 +116,13 @@ export function registerUsage(app: Express) {
     });
 
   route("/api/quota", async (device, request, response) => response.json(await claim(device, String(request.body.video).slice(0, 20))));
+
+  route("/api/usage", async (device, _request, response) => {
+    const user = await userOf(device);
+    const [{ n }] = await q(sql`SELECT COUNT(*) AS n FROM ul_videos WHERE device = ${device} AND day = ${today()}`);
+    const unlimited = user.status === "unlimited" || (user.status === "deferred" && Number(user.openAt) <= Date.now());
+    response.json({ used: Number(n), limit: DAILY, bonus: Number(user.bonus) || 0, unlimited });
+  });
 
   route("/api/video-info", async (device, request, response) => {
     const { video, title, seconds } = request.body;
@@ -142,12 +168,13 @@ export function registerUsage(app: Express) {
 
   route("/admin/data", async (_device, request, response) => {
     if (!isAdmin(request)) return response.status(401).json({ error: "key" });
-    const minute = Date.now() - 60_000;
     const day = Date.parse(today());
     const users = await q(sql`SELECT device, email, verified, status, openAt, bonus, reason, minutes, seenAt FROM ul_users ORDER BY status = 'pending' DESC, seenAt DESC LIMIT 500`);
-    const calls = await q(sql`SELECT device, SUM(at >= ${minute}) AS rpm, SUM(IF(at >= ${minute}, tokens, 0)) AS tpm, COUNT(*) AS rpd, SUM(tokens) AS tpd FROM ul_calls WHERE at >= ${day} GROUP BY device`);
+    const rows = await q(sql`SELECT device, FLOOR(at / 60000) AS m, COUNT(*) AS r, SUM(tokens) AS t FROM ul_calls WHERE at >= ${day} GROUP BY device, m`);
+    const [all] = await q(sql`SELECT COUNT(*) AS n, SUM(tokens) AS t, MAX(at) AS last FROM ul_calls`);
+    const calls = Object.fromEntries(users.map(user => [user.device, meter(rows.filter(row => row.device === user.device))]));
     const videos = await q(sql`SELECT device, video, day, title, seconds FROM ul_videos ORDER BY createdAt DESC LIMIT 3000`);
-    response.json({ users, calls, videos, today: today() });
+    response.json({ users, calls, total: meter(rows), all, videos, today: today() });
   });
 
   route("/admin/decide", async (_device, request, response) => {

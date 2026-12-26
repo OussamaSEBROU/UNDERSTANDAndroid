@@ -1,3 +1,4 @@
+import { logCall } from "./usage";
 import {
   PROGRESSIVE_SEGMENT_SECONDS,
   TRANSLATION_LANGUAGES,
@@ -435,6 +436,7 @@ const requestDirectVideoTranslation = async (
 
   const payload = (await response.json()) as InteractionResponse;
   const output = interactionText(payload);
+  logCall(Number(payload.usage?.total_input_tokens ?? 0) + Number(payload.usage?.total_output_tokens ?? 0));
   if (!output) {
     throw new VideoTranslationError("The video translation service returned no timed captions.");
   }

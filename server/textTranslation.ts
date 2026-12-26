@@ -1,5 +1,6 @@
 import { type TargetLanguageCode, targetLanguageByCode } from "../shared/translation";
 import { readShared, writeShared } from "./translationStore";
+import { logCall } from "./usage";
 import { PersistentQuotaLedger } from "./persistentQuotaLedger";
 import { FreeQuotaGovernor, QuotaLimitError } from "./quotaGovernor";
 
@@ -210,7 +211,7 @@ const callModel = async (
     throw new TextTranslationError("The server key is missing or invalid.", 500);
   }
   if (!response.ok) {
-    await gov.settle(reservation as never, undefined).catch(() => undefined);
+  await gov.settle(reservation as never, undefined).catch(() => undefined);
     throw new TextTranslationError("The translation service is temporarily unavailable.", 502, 5_000);
   }
 
@@ -218,6 +219,7 @@ const callModel = async (
     candidates?: { content?: { parts?: { text?: string }[] } }[];
     usageMetadata?: { totalTokenCount?: number };
   };
+  logCall(payload.usageMetadata?.totalTokenCount);
   await gov.settle(reservation as never, payload.usageMetadata?.totalTokenCount).catch(() => undefined);
 
   const text = (payload.candidates?.[0]?.content?.parts ?? []).map(part => part.text ?? "").join("");

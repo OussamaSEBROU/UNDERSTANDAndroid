@@ -1,4 +1,7 @@
 import { GlassSheet } from "@/components/GlassSheet";
+import { setBackgroundWork } from "@/lib/backgroundTask";
+import { blockedUntil, recordVideo } from "@/lib/usageLimit";
+import { loadPosition } from "@/lib/watchPosition";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ProcessingSteps } from "@/components/ProcessingSteps";
 import { YouTubeStage } from "@/components/YouTubeStage";
@@ -144,6 +147,13 @@ export default function Home() {
     };
   };
 
+  const [notice, setNotice] = useState<"warn" | number | null>(null);
+  const isPaused = (video: string) => {
+    const until = blockedUntil(video);
+    if (until) setNotice(until);
+    return until > 0;
+  };
+
   const begin = async (rawUrl = url, target = language) => {
     const id = getYouTubeVideoId(rawUrl);
     if (!id) {
@@ -151,6 +161,7 @@ export default function Home() {
       setLocalError(t.invalidLink);
       return;
     }
+    if (!loadCachedCues(id, target) && isPaused(`${id}:${target}`)) return;
     const controller = stopAll();
     jobRef.current = { id, language: target };
     setLocalError(null);
@@ -215,6 +226,7 @@ export default function Home() {
     event.target.value = "";
     if (!file) return;
     const id = getYouTubeVideoId(url) ?? videoId;
+    if (id && isPaused(`${id}:${language}`)) return;
     if (!id) return setLocalError(sc.needVideoFirst);
     const units = parseSubtitleFile(await file.text());
     if (units.length === 0) return setLocalError(sc.fileError);
@@ -234,6 +246,7 @@ export default function Home() {
     if (!ready) return;
     setUrl(""); // free the field for the next video
     const { id, language: target } = jobRef.current;
+    if (phase === "done" && id && recordVideo(`${id}:${target}`)) setNotice("warn");
     if (id && cues.length > 0) saveCachedCues(id, target, cues, true);
   }, [ready]);
 
@@ -278,6 +291,10 @@ export default function Home() {
     return () => { void Promise.resolve(handle).then((listener: any) => listener?.remove()); };
   }, []);
 
+  useEffect(() => {
+    setBackgroundWork(busy, interfaceLanguage === "ar" ? "الترجمة قيد المعالجة…" : "Your translation is being prepared…");
+  }, [busy]);
+
   const statusText: Record<Phase, string | null> = {
     idle: null,
     fetching: sc.stepFetching,
@@ -316,6 +333,15 @@ export default function Home() {
               </button>
             ))}
           </div>
+        </GlassSheet>
+      )}
+      {notice !== null && (
+        <GlassSheet title={notice === "warn" ? (interfaceLanguage === "ar" ? "استعمالك مرتفع" : "High usage") : interfaceLanguage === "ar" ? "توقف مؤقت" : "Short pause"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setNotice(null)}>
+          <p className="g-sheet-text">
+            {notice === "warn"
+              ? interfaceLanguage === "ar" ? "عالجت أكثر من 20 فيديو جديداً اليوم. بعد 40 فيديو تتوقف المعالجة لمدة ساعتين." : "You processed more than 20 new videos today. After 40, processing pauses for two hours."
+              : `${interfaceLanguage === "ar" ? "بلغت حد الاستعمال. تعود المعالجة على الساعة" : "You reached the usage limit. Processing resumes at"} ${new Date(notice).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. ${interfaceLanguage === "ar" ? "ترجماتك السابقة متاحة." : "Your saved translations stay available."}`}
+          </p>
         </GlassSheet>
       )}
       {toDelete && (
@@ -426,7 +452,10 @@ export default function Home() {
             {history.map(item => (
               <div key={`${item.id}:${item.language}`} className="g-glass g-item">
               <button type="button" onClick={() => openSaved(item.id, item.language)}>
-                <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
+                <em className="g-thumb">
+                  <img src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`} alt="" loading="lazy" />
+                  {(() => { const seen = loadPosition(item.id); return seen && seen.duration > 0 ? <i style={{ width: `${(seen.time / seen.duration) * 100}%` }} /> : null; })()}
+                </em>
                 <span dir="auto">{item.title}<small>{TRANSLATION_LANGUAGES.find(l => l.code === item.language)?.label}</small></span>
               </button>
               <button type="button" className="g-icon-btn" onClick={() => setToDelete(item)} aria-label={interfaceLanguage === "ar" ? "حذف" : "Delete"}><Trash2 className="size-4" aria-hidden="true" /></button>

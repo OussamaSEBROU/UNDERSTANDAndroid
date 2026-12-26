@@ -5,8 +5,16 @@ const APP_KEY: string = import.meta.env.VITE_APP_KEY ?? "";
 
 export const apiUrl = (path: string) => `${API_BASE}${path}`;
 
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+export const deviceId = () => {
+  let id = localStorage.getItem("understand:device");
+  if (!id) localStorage.setItem("understand:device", (id = newId()));
+  return id;
+};
+
 export const apiHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({
   ...(APP_KEY ? { "x-app-key": APP_KEY } : {}),
+  "x-device-id": deviceId(),
   ...extra,
 });
 

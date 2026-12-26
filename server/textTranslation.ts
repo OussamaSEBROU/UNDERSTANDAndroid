@@ -211,6 +211,7 @@ const callModel = async (
     throw new TextTranslationError("The server key is missing or invalid.", 500);
   }
   if (!response.ok) {
+  logCall(0);
   await gov.settle(reservation as never, undefined).catch(() => undefined);
     throw new TextTranslationError("The translation service is temporarily unavailable.", 502, 5_000);
   }

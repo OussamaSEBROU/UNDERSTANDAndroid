@@ -41,7 +41,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Add Capacitor (build-only, not committed)
-        run: pnpm add -D @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @capacitor/app@7
+        run: pnpm add -D @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @capawesome-team/capacitor-android-foreground-service@7
 
       - name: Build web app
         run: pnpm exec vite build

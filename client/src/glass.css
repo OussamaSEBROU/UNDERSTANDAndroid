@@ -216,3 +216,12 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 .g-hero { display: flex; flex-direction: column; }
 .g-hero .g-icon-btn { top: 6px; }
 
+/* dark mode: the same blue identity on deep navy */
+[data-theme="dark"], [data-theme="dark"] body { background: #070d20; }
+[data-theme="dark"] .g-app { --g-ink: #e8eefc; --g-muted: #9fb0d4; --g-glass: rgba(28, 43, 88, 0.55); --g-border: rgba(140, 170, 255, 0.2); background: linear-gradient(160deg, #0b1330 0%, #0a1028 55%, #060b1c 100%); }
+[data-theme="dark"] :is(.g-input, .g-icon-btn:not(.g-chip-btn), .g-chip, .g-meter, .g-focus-btn, .g-drawer-item, .g-options button, .g-topics button, .g-guide li, .g-sheet-actions button:not(.is-danger), .g-error) { background: rgba(60, 86, 160, 0.28); border-color: rgba(140, 170, 255, 0.22); color: var(--g-ink); }
+[data-theme="dark"] :is(.g-drawer-panel, .g-sheet-panel) { background: linear-gradient(165deg, rgba(20, 32, 70, 0.97), rgba(9, 16, 40, 0.97)); border-color: rgba(140, 170, 255, 0.2); }
+[data-theme="dark"] :is(.g-btn, .g-options button[aria-checked="true"], .g-topics button[aria-pressed="true"], .g-contact-card) { background: #1d63ff; color: #fff; }
+[data-theme="dark"] .g-history small { background: rgba(29, 99, 255, 0.28); color: #b9d0ff; }
+[data-theme="dark"] .g-card::before, [data-theme="dark"] .g-intro-card::before { opacity: 0.15; }
+[data-theme="dark"] .g-wallpaper { opacity: 0.55; }

@@ -1,5 +1,5 @@
 import { type TargetLanguageCode, targetLanguageByCode } from "../shared/translation";
-import { readShared, writeShared } from "./translationStore";
+import { fresh, readShared, writeShared } from "./translationStore";
 import { logCall } from "./usage";
 import { PersistentQuotaLedger } from "./persistentQuotaLedger";
 import { FreeQuotaGovernor, QuotaLimitError } from "./quotaGovernor";
@@ -248,7 +248,7 @@ export const translateBatch = async ({
   const language = targetLanguageByCode(targetLanguage);
   const key = `${videoId}:${targetLanguage}:${hash(units.map(unit => `${unit.id}|${unit.text}`).join("\n"))}`;
   const hit = cache.get(key);
-  if (hit && hit.expiresAt > Date.now()) return { translations: hit.value, cached: true };
+  if (hit && hit.expiresAt > Date.now() && !fresh.getStore()) return { translations: hit.value, cached: true };
   const pending = inflight.get(key);
   if (pending) return { translations: await pending, cached: true };
 

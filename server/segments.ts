@@ -8,7 +8,14 @@ import { logCall } from "./usage";
 export const SEGMENT_SECONDS = 300;
 
 export const parseSegment = (text: string, start: number, end: number): SubtitleCue[] => {
-  const rows: { s: number; e: number; t: string; o?: string }[] = JSON.parse(text);
+  // A long answer can be cut off: keep every complete line instead of losing the part.
+  let rows: { s: number; e: number; t: string; o?: string }[];
+  try {
+    rows = JSON.parse(text);
+  } catch {
+    rows = (text.match(/\{(?:"(?:\\.|[^"\\])*"|[^{}"])*\}/g) ?? []).map(line => JSON.parse(line));
+    if (rows.length === 0) throw new Error("Unreadable answer");
+  }
   // The model may count from the clip start instead of the video start.
   const relative = start > 0 && rows.every(row => Number(row.s) < start - 1);
   return rows
@@ -33,9 +40,15 @@ export function registerSegments(app: Express) {
     }
     const key = `v2:${videoId}:${targetLanguage}:${start}:${end}`;
     try {
-      const saved = await readShared<SubtitleCue[]>(key);
+      // parts translated before the burned-in update are reused: no tokens spent again
+      const saved = (await readShared<SubtitleCue[]>(key)) ?? (await readShared<SubtitleCue[]>(`v:${key.slice(3)}`));
       if (saved) return void response.json({ cues: saved });
-      const prompt = `Subtitle this clip in ${language.label}. Read the picture as well as the audio. If subtitles are burned into the video, translate every one of them, timed to when it is on screen, and use the speech for context and for parts without them. Also translate on-screen text that carries meaning (titles, signs, name captions). Never output one line twice. Translate meaning in context. Return every line in order. "s" and "e" are the start and end in seconds counted from the beginning of the whole video (this clip is ${start} to ${end}). Keep each line short, at most 7 seconds. Return [] if there is nothing to subtitle.`;
+      // after repeated failures: the lighter request that only follows the speech
+      const simple = request.body.simple === true;
+      const task = simple
+        ? "Follow the speech; if nobody speaks, use the on-screen subtitles."
+        : "Read the picture as well as the audio. If subtitles are burned into the video, translate every one of them, timed to when it is on screen, and use the speech for context and for parts without them. Also translate on-screen text that carries meaning (titles, signs, name captions). Never output one line twice.";
+      const prompt = `Subtitle this clip in ${language.label}. ${task} Translate meaning in context. Return every line in order. "s" and "e" are the start and end in seconds counted from the beginning of the whole video (this clip is ${start} to ${end}). Keep each line short, at most 7 seconds. Return [] if there is nothing to subtitle.`;
       const result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName())}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY?.trim() ?? "" },
@@ -44,6 +57,7 @@ export function registerSegments(app: Express) {
           generationConfig: {
             temperature: 0.1,
             maxOutputTokens: 16_384,
+            ...(simple ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
             responseMimeType: "application/json",
             responseSchema: { type: "ARRAY", items: { type: "OBJECT", properties: { s: { type: "NUMBER" }, e: { type: "NUMBER" }, t: { type: "STRING" } }, required: ["s", "e", "t"] } },
           },

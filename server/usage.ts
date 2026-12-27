@@ -3,7 +3,8 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
-import { fresh } from "./translationStore";
+import { forgetVideo } from "./textTranslation";
+import { deleteShared, fresh, readShared, writeShared } from "./translationStore";
 import { adminPage } from "./adminPage";
 
 const DAILY = 20;
@@ -126,6 +127,33 @@ export function registerUsage(app: Express) {
     const [{ n }] = await q(sql`SELECT COUNT(*) AS n FROM ul_videos WHERE device = ${device} AND day = ${today()}`);
     const unlimited = user.status === "unlimited" || (user.status === "deferred" && Number(user.openAt) <= Date.now());
     response.json({ used: Number(n), limit: DAILY, bonus: Number(user.bonus) || 0, unlimited });
+  });
+
+  // The original = the first complete translation. Using it is free and never counted.
+  const originalKey = (body: any) => (/^[\w-]{11}$/.test(String(body.videoId)) && /^[a-zA-Z-]{2,8}$/.test(String(body.language)) ? `o:${body.videoId}:${body.language}` : null);
+
+  route("/api/original", async (_device, request, response) => {
+    const key = originalKey(request.body);
+    response.json({ cues: key ? await readShared(key) : null });
+  });
+
+  route("/api/original/publish", async (device, request, response) => {
+    const key = originalKey(request.body);
+    const { cues } = request.body;
+    const valid = Array.isArray(cues) && cues.length > 0 && cues.length <= 8000 && cues.every(cue => Number.isFinite(cue?.startMs) && Number.isFinite(cue?.endMs) && typeof cue?.translated === "string" && cue.translated.length <= 600);
+    // only from a phone that really processed this video
+    if (!key || !valid || !(await q(sql`SELECT 1 FROM ul_videos WHERE device = ${device} AND video = ${request.body.videoId}`)).length) return response.status(400).json({ error: "original" });
+    await writeShared(key, cues);
+    response.json({ ok: true });
+  });
+
+  route("/admin/reset", async (_device, request, response) => {
+    if (!isAdmin(request)) return response.status(401).json({ error: "key" });
+    const video = String(request.body.video).slice(0, 11);
+    if (!/^[\w-]{11}$/.test(video)) return response.status(400).json({ error: "video" });
+    await deleteShared(video);
+    forgetVideo(video);
+    response.json({ ok: true });
   });
 
   route("/api/video-info", async (device, request, response) => {

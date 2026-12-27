@@ -197,6 +197,26 @@ export default function Home() {
     setLanguage(target);
     void begin(`https://youtu.be/${toRedo.id}`, target, true);
   };
+  const ownRef = useRef(false);
+  const [offer, setOffer] = useState<{ id: string; language: string; cues: typeof cues } | null>(null);
+  const takeReady = () => {
+    if (!offer) return;
+    stopAll();
+    jobRef.current = { id: offer.id, language: offer.language };
+    partialRef.current = false;
+    setLocalError(null);
+    setOrigin(null);
+    setVideoId(offer.id);
+    setCues(offer.cues);
+    setPhase("cached");
+    setOffer(null);
+  };
+  const translateNew = () => {
+    if (!offer) return;
+    const { id, language: target } = offer;
+    setOffer(null);
+    void begin(`https://youtu.be/${id}`, target as TargetLanguageCode, true);
+  };
   const [access, setAccess] = useState<Quota | null>(null);
   const isPaused = async (video: string) => {
     const quota = await checkQuota(video);
@@ -211,6 +231,12 @@ export default function Home() {
       setLocalError(t.invalidLink);
       return;
     }
+    // someone already translated it: let the user choose before anything is spent
+    if (!again && !loadCachedCues(id, target)) {
+      const found = await postJson("/api/original", { videoId: id, language: target }).catch(() => null);
+      if (found?.cues) return void setOffer({ id, language: target, cues: found.cues });
+    }
+    ownRef.current = again;
     setTranslateAgain(again);
     partialRef.current = false;
     const quotaKey = again ? `${id}~${new Date().toISOString().slice(5, 10)}` : id;
@@ -300,6 +326,8 @@ export default function Home() {
     setUrl(""); // free the field for the next video
     const { id, language: target } = jobRef.current;
     if (phase === "done") notifyReady("Understand", interfaceLanguage === "ar" ? "ترجمتك جاهزة، اضغط للمشاهدة" : "Your translation is ready. Tap to watch.");
+    // the first complete translation becomes the original for everyone
+    if (phase === "done" && id && !ownRef.current && !partialRef.current) void postJson("/api/original/publish", { videoId: id, language: target, cues }).catch(() => undefined);
     if (phase === "done" && id) void postJson("/api/video-info", { video: id, title: localStorage.getItem(`understand:title:${id}`) ?? "", seconds: (cues[cues.length - 1]?.endMs ?? 0) / 1000 }).catch(() => undefined);
     if (id && cues.length > 0) saveCachedCues(id, target, cues, !partialRef.current);
   }, [ready]);
@@ -342,6 +370,7 @@ export default function Home() {
   backRef.current = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else if (pickerOpen) setPickerOpen(false);
+    else if (offer) setOffer(null);
     else if (toRedo) setToRedo(null);
     else if (access) setAccess(null);
     else if (toDelete) setToDelete(null);
@@ -412,10 +441,19 @@ export default function Home() {
           <AccessForm quota={access} ar={interfaceLanguage === "ar"} />
         </GlassSheet>
       )}
+      {offer && (
+        <GlassSheet title={interfaceLanguage === "ar" ? "توجد ترجمة جاهزة" : "A translation is ready"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setOffer(null)}>
+          <p className="g-sheet-text">{interfaceLanguage === "ar" ? "استعمالها لا يُحسب من رصيدك اليومي. الترجمة الجديدة تُخصم من رصيدك وتبقى في هاتفك فقط." : "Using it does not count against your daily videos. A new translation counts and stays on your phone only."}</p>
+          <div className="g-sheet-actions">
+            <button type="button" onClick={translateNew}>{interfaceLanguage === "ar" ? "ترجمة جديدة" : "New translation"}</button>
+            <button type="button" onClick={takeReady}>{interfaceLanguage === "ar" ? "استعمال الجاهزة" : "Use ready one"}</button>
+          </div>
+        </GlassSheet>
+      )}
       {toRedo && (
         <GlassSheet title={interfaceLanguage === "ar" ? "إعادة الترجمة" : "Translate again"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setToRedo(null)}>
           <p dir="auto" className="g-sheet-text">{toRedo.title}</p>
-          <p className="g-sheet-text">{interfaceLanguage === "ar" ? "ستُترجم من جديد وتُحسب ضمن فيديوهات اليوم العشرين." : "A new translation will be made. It counts as one of today's 20 videos."}</p>
+          <p className="g-sheet-text">{interfaceLanguage === "ar" ? "ستُترجم من جديد وتُحسب ضمن فيديوهات اليوم العشرين، وتبقى في هاتفك فقط." : "A new translation will be made. It counts as one of today's 20 videos and stays on your phone only."}</p>
           <div className="g-sheet-actions">
             <button type="button" onClick={() => setToRedo(null)}>{interfaceLanguage === "ar" ? "إلغاء" : "Cancel"}</button>
             <button type="button" onClick={redo}><RefreshCw className="size-4" aria-hidden="true" />{interfaceLanguage === "ar" ? "أعد الترجمة" : "Translate"}</button>

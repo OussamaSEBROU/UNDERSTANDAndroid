@@ -9,6 +9,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerVideoTranslationStream } from "../videoTranslationStream";
+import { registerSegments } from "../segments";
 import { registerUsage } from "../usage";
 import { registerTranslateRoutes } from "../translateRoutes";
 
@@ -99,6 +100,7 @@ async function startServer() {
   registerStorageProxy(app);
   registerOAuthRoutes(app);
   registerUsage(app);
+  registerSegments(app);
   registerVideoTranslationStream(app);
   registerTranslateRoutes(app);
   // tRPC API

@@ -87,3 +87,4 @@ export function useVideoSync(playerRef: RefObject<PlayerTimeSource | null>, cues
 
   return activeCue;
 }
+

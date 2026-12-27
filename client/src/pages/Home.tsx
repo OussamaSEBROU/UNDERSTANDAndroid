@@ -4,6 +4,7 @@ import { setBackgroundWork } from "@/lib/backgroundTask";
 import { DailyMeter } from "@/components/DailyMeter";
 import { transcribeVideo } from "@/lib/segments";
 import { notifyReady, onSharedLink } from "@/lib/device";
+import { setTranslateAgain } from "@/lib/api";
 import { AccessForm } from "@/components/AccessForm";
 import { checkQuota, postJson, type Quota } from "@/lib/quota";
 import { loadPosition } from "@/lib/watchPosition";
@@ -25,7 +26,7 @@ import {
   type SubtitleCue,
   type TargetLanguageCode,
 } from "../../../shared/translation";
-import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X, ArrowLeft, Trash2, Check } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X, ArrowLeft, Trash2, Check, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import "@/glass.css";
 
@@ -183,6 +184,14 @@ export default function Home() {
     };
   };
 
+  const [toRedo, setToRedo] = useState<{ id: string; language: string; title: string } | null>(null);
+  const redo = () => {
+    if (!toRedo) return;
+    const target = toRedo.language as TargetLanguageCode;
+    setToRedo(null);
+    setLanguage(target);
+    void begin(`https://youtu.be/${toRedo.id}`, target, true);
+  };
   const [access, setAccess] = useState<Quota | null>(null);
   const isPaused = async (video: string) => {
     const quota = await checkQuota(video);
@@ -190,14 +199,16 @@ export default function Home() {
     return quota?.allowed === false;
   };
 
-  const begin = async (rawUrl = url, target = language) => {
+  const begin = async (rawUrl = url, target = language, again = false) => {
     const id = getYouTubeVideoId(rawUrl);
     if (!id) {
       setVideoId(null);
       setLocalError(t.invalidLink);
       return;
     }
-    if (!loadCachedCues(id, target) && (await isPaused(id))) return;
+    setTranslateAgain(again);
+    const quotaKey = again ? `${id}~${new Date().toISOString().slice(5, 10)}` : id;
+    if ((again || !loadCachedCues(id, target)) && (await isPaused(quotaKey))) return;
     const controller = stopAll();
     jobRef.current = { id, language: target };
     setLocalError(null);
@@ -207,7 +218,7 @@ export default function Home() {
     setProgress({ done: 0, total: 0 });
 
     const cached = loadCachedCues(id, target);
-    if (cached?.complete && cached.cues.length > 0) {
+    if (!again && cached?.complete && cached.cues.length > 0) {
       setCues(cached.cues);
       setPhase("cached");
       return;
@@ -325,6 +336,7 @@ export default function Home() {
   backRef.current = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else if (pickerOpen) setPickerOpen(false);
+    else if (toRedo) setToRedo(null);
     else if (access) setAccess(null);
     else if (toDelete) setToDelete(null);
     else if (menuOpen) setMenuOpen(false);
@@ -385,6 +397,16 @@ export default function Home() {
       {access && (
         <GlassSheet title={interfaceLanguage === "ar" ? "طلب استعمال إضافي" : "Request more access"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setAccess(null)}>
           <AccessForm quota={access} ar={interfaceLanguage === "ar"} />
+        </GlassSheet>
+      )}
+      {toRedo && (
+        <GlassSheet title={interfaceLanguage === "ar" ? "إعادة الترجمة" : "Translate again"} dir={interfaceLanguage === "ar" ? "rtl" : "ltr"} onClose={() => setToRedo(null)}>
+          <p dir="auto" className="g-sheet-text">{toRedo.title}</p>
+          <p className="g-sheet-text">{interfaceLanguage === "ar" ? "ستُترجم من جديد وتُحسب ضمن فيديوهات اليوم العشرين." : "A new translation will be made. It counts as one of today's 20 videos."}</p>
+          <div className="g-sheet-actions">
+            <button type="button" onClick={() => setToRedo(null)}>{interfaceLanguage === "ar" ? "إلغاء" : "Cancel"}</button>
+            <button type="button" onClick={redo}><RefreshCw className="size-4" aria-hidden="true" />{interfaceLanguage === "ar" ? "أعد الترجمة" : "Translate"}</button>
+          </div>
         </GlassSheet>
       )}
       {toDelete && (
@@ -502,6 +524,7 @@ export default function Home() {
                 </em>
                 <span dir="auto">{item.title}<small>{TRANSLATION_LANGUAGES.find(l => l.code === item.language)?.label}</small></span>
               </button>
+              <button type="button" className="g-icon-btn g-redo" onClick={() => setToRedo(item)} aria-label={interfaceLanguage === "ar" ? "إعادة الترجمة" : "Translate again"}><RefreshCw className="size-4" aria-hidden="true" /></button>
               <button type="button" className="g-icon-btn" onClick={() => setToDelete(item)} aria-label={interfaceLanguage === "ar" ? "حذف" : "Delete"}><Trash2 className="size-4" aria-hidden="true" /></button>
               </div>
             ))}

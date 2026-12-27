@@ -63,8 +63,8 @@ const positiveInteger = (name: string, fallback: number) => {
 const videoQuotaGovernor = new PersistentQuotaLedger(`video-translation:${process.env.VIDEO_TRANSLATION_MODEL?.trim() || DEFAULT_MODEL}`, {
   rpm: positiveInteger("FREE_VIDEO_RPM", 1),
   tpm: positiveInteger("FREE_VIDEO_TPM", 120_000),
-  rpd: positiveInteger("FREE_VIDEO_RPD", 12),
-  tpd: positiveInteger("FREE_VIDEO_TPD", 720_000),
+  rpd: Number.MAX_SAFE_INTEGER, // daily barrier is per user only
+  tpd: Number.MAX_SAFE_INTEGER,
 });
 
 const MAX_VIDEO_INPUT_TOKENS = positiveInteger("FREE_VIDEO_MAX_INPUT_TOKENS", 100_000);

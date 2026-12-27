@@ -3,6 +3,7 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
+import { fresh } from "./translationStore";
 import { adminPage } from "./adminPage";
 
 const DAILY = 20;
@@ -94,13 +95,16 @@ export function registerUsage(app: Express) {
   app.use(["/api/translate-batch", "/api/transcribe-segment", "/api/video/translate-stream"], async (request, response, next) => {
     const device = deviceOf(request);
     const raw = String(request.body?.videoId ?? request.query.youtubeUrl ?? "");
-    const video = raw.match(/[\w-]{11}(?=$|[?&#])/)?.[0];
+    const id = raw.match(/[\w-]{11}(?=$|[?&#])/)?.[0];
+    const again = request.get("x-fresh") === "1";
+    // translating again spends tokens: it counts as one of the day's videos
+    const video = id && again ? `${id}~${today().slice(5)}` : id;
     try {
       if (video && !(await claim(device, video)).allowed) return void response.status(429).json({ error: "Daily limit reached.", daily: true });
     } catch (error) {
       console.warn("[Usage] limit skipped:", error);
     }
-    context.run(device, next);
+    context.run(device, () => fresh.run(again, next));
   });
 
   const route = (path: string, handle: (device: string, request: Request, response: Response) => Promise<unknown>) =>

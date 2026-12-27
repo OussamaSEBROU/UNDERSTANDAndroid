@@ -91,7 +91,7 @@ const isAdmin = (request: Request) => {
 const mailsByIp = new Map<string, number>();
 
 export function registerUsage(app: Express) {
-  app.use(["/api/translate-batch", "/api/video/translate-stream"], async (request, response, next) => {
+  app.use(["/api/translate-batch", "/api/transcribe-segment", "/api/video/translate-stream"], async (request, response, next) => {
     const device = deviceOf(request);
     const raw = String(request.body?.videoId ?? request.query.youtubeUrl ?? "");
     const video = raw.match(/[\w-]{11}(?=$|[?&#])/)?.[0];
@@ -191,4 +191,3 @@ export function registerUsage(app: Express) {
     response.json({ ok: true });
   });
 }
-

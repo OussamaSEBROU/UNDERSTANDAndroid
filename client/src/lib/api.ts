@@ -12,9 +12,15 @@ export const deviceId = () => {
   return id;
 };
 
+let translateAgain = false;
+export const setTranslateAgain = (value: boolean) => {
+  translateAgain = value;
+};
+
 export const apiHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({
   ...(APP_KEY ? { "x-app-key": APP_KEY } : {}),
   "x-device-id": deviceId(),
+  ...(translateAgain ? { "x-fresh": "1" } : {}),
   ...extra,
 });
 

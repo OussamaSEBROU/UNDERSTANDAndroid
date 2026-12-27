@@ -1,5 +1,6 @@
+import { applyTheme, getTheme } from "@/lib/theme";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { ArrowLeft, ChevronRight, CircleHelp, History, Languages, Mail, PlusCircle, Send, Share2, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, CircleHelp, History, Languages, Mail, Moon, Sun, PlusCircle, Send, Share2, X } from "lucide-react";
 import { useState } from "react";
 
 const EMAIL = "oussama.sebrou@gmail.com";
@@ -19,6 +20,12 @@ export function AppSidebar({ open, onClose, onNew, onHistory }: Props) {
   const [topic, setTopic] = useState(0);
   const [message, setMessage] = useState("");
 
+  const [theme, setTheme] = useState(getTheme);
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    setTheme(next);
+  };
   const close = () => { setView("menu"); onClose(); };
   const run = (action: () => void) => () => { close(); action(); };
   const send = (event: React.FormEvent) => {
@@ -41,6 +48,7 @@ export function AppSidebar({ open, onClose, onNew, onHistory }: Props) {
     { icon: PlusCircle, label: c.add, action: run(onNew) },
     { icon: History, label: c.history, action: run(onHistory) },
     { icon: CircleHelp, label: c.help, action: () => setView("help") },
+    { icon: theme === "dark" ? Sun : Moon, label: theme === "dark" ? (interfaceLanguage === "ar" ? "الوضع الفاتح" : "Light mode") : interfaceLanguage === "ar" ? "الوضع الداكن" : "Dark mode", action: toggleTheme },
     { icon: Languages, label: c.lang, action: toggleLanguage },
     ...("share" in navigator ? [{ icon: Share2, label: c.share, action: share }] : []),
     { icon: Mail, label: c.contact, action: () => setView("contact") },

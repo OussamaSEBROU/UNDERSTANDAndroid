@@ -215,3 +215,4 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 .g-meter b { display: block; height: 100%; background: #1d63ff; }
 .g-hero { display: flex; flex-direction: column; }
 .g-hero .g-icon-btn { top: 6px; }
+

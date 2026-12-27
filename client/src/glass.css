@@ -225,3 +225,5 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 [data-theme="dark"] .g-history small { background: rgba(29, 99, 255, 0.28); color: #b9d0ff; }
 [data-theme="dark"] .g-card::before, [data-theme="dark"] .g-intro-card::before { opacity: 0.15; }
 [data-theme="dark"] .g-wallpaper { opacity: 0.55; }
+
+.g-history .g-item > .g-icon-btn.g-redo { inset-inline-end: 60px; color: #1d63ff; }

@@ -45,8 +45,9 @@ export const modelName = () => process.env.TRANSLATION_MODEL?.trim() || process.
 const limits = () => ({
   rpm: positiveInteger("GEMINI_RPM", 12),
   tpm: positiveInteger("GEMINI_TPM", 200_000),
-  rpd: positiveInteger("GEMINI_RPD", 450),
-  tpd: positiveInteger("GEMINI_TPD", 50_000_000),
+  // No daily cap of our own: the only daily barrier is the per-user one (usage.ts). Google enforces the model quota.
+  rpd: Number.MAX_SAFE_INTEGER,
+  tpd: Number.MAX_SAFE_INTEGER,
 });
 
 type Governor = Pick<PersistentQuotaLedger, "reserveAtomic" | "settle" | "release"> & { openCircuit?: (ms: number) => Promise<void> };
@@ -286,4 +287,3 @@ export const translateBatch = async ({
     inflight.delete(key);
   }
 };
-

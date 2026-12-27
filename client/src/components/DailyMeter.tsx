@@ -20,3 +20,4 @@ export function DailyMeter({ ar, refresh }: { ar: boolean; refresh: string }) {
     </div>
   );
 }
+

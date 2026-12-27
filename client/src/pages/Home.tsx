@@ -86,6 +86,8 @@ export default function Home() {
     return abortRef.current;
   };
 
+  // a video with a missing part stays in the list and only that part is retried next time
+  const partialRef = useRef(false);
   const durationRef = useRef({ id: "", seconds: 0 });
 
   /** No captions anywhere: subtitle the video itself, part by part. */
@@ -93,6 +95,7 @@ export default function Home() {
     setOrigin(null);
     setPhase("translating");
     setProgress({ done: 0, total: 1 });
+    partialRef.current = false;
     try {
       // the player reports the length shortly after it loads
       for (let waited = 0; waited < 40 && !(durationRef.current.id === id && durationRef.current.seconds > 0); waited++) {
@@ -100,7 +103,7 @@ export default function Home() {
       }
       if (controller.signal.aborted) return;
       if (durationRef.current.id !== id) throw new Error("duration");
-      await transcribeVideo({
+      const failed = await transcribeVideo({
         videoId: id,
         targetLanguage: target,
         seconds: durationRef.current.seconds,
@@ -110,7 +113,9 @@ export default function Home() {
           setProgress({ done, total });
         },
       });
-      if (!controller.signal.aborted) setPhase("done");
+      if (controller.signal.aborted) return;
+      partialRef.current = failed > 0;
+      setPhase("done");
     } catch (error) {
       if (!controller.signal.aborted) setPhase("failed");
     }
@@ -207,6 +212,7 @@ export default function Home() {
       return;
     }
     setTranslateAgain(again);
+    partialRef.current = false;
     const quotaKey = again ? `${id}~${new Date().toISOString().slice(5, 10)}` : id;
     if ((again || !loadCachedCues(id, target)) && (await isPaused(quotaKey))) return;
     const controller = stopAll();
@@ -295,7 +301,7 @@ export default function Home() {
     const { id, language: target } = jobRef.current;
     if (phase === "done") notifyReady("Understand", interfaceLanguage === "ar" ? "ترجمتك جاهزة، اضغط للمشاهدة" : "Your translation is ready. Tap to watch.");
     if (phase === "done" && id) void postJson("/api/video-info", { video: id, title: localStorage.getItem(`understand:title:${id}`) ?? "", seconds: (cues[cues.length - 1]?.endMs ?? 0) / 1000 }).catch(() => undefined);
-    if (id && cues.length > 0) saveCachedCues(id, target, cues, true);
+    if (id && cues.length > 0) saveCachedCues(id, target, cues, !partialRef.current);
   }, [ready]);
 
   useEffect(() => {

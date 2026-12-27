@@ -2,6 +2,7 @@ import { deviceId } from "@/lib/api";
 import { GlassSheet } from "@/components/GlassSheet";
 import { setBackgroundWork } from "@/lib/backgroundTask";
 import { DailyMeter } from "@/components/DailyMeter";
+import { transcribeVideo } from "@/lib/segments";
 import { AccessForm } from "@/components/AccessForm";
 import { checkQuota, postJson, type Quota } from "@/lib/quota";
 import { loadPosition } from "@/lib/watchPosition";
@@ -81,6 +82,36 @@ export default function Home() {
     streamRef.current?.close();
     abortRef.current = new AbortController();
     return abortRef.current;
+  };
+
+  const durationRef = useRef({ id: "", seconds: 0 });
+
+  /** No captions anywhere: subtitle the video itself, part by part. */
+  const startSegments = async (controller: AbortController, id: string, target: string) => {
+    setOrigin(null);
+    setPhase("translating");
+    setProgress({ done: 0, total: 1 });
+    try {
+      // the player reports the length shortly after it loads
+      for (let waited = 0; waited < 40 && !(durationRef.current.id === id && durationRef.current.seconds > 0); waited++) {
+        await new Promise(resolve => window.setTimeout(resolve, 500));
+      }
+      if (controller.signal.aborted) return;
+      if (durationRef.current.id !== id) throw new Error("duration");
+      await transcribeVideo({
+        videoId: id,
+        targetLanguage: target,
+        seconds: durationRef.current.seconds,
+        signal: controller.signal,
+        onCues: (next, done, total) => {
+          setCues(next);
+          setProgress({ done, total });
+        },
+      });
+      if (!controller.signal.aborted) setPhase("done");
+    } catch (error) {
+      if (!controller.signal.aborted) setPhase("failed");
+    }
   };
 
   const translateUnits = async (units: CaptionUnit[], id: string, controller: AbortController, sourceOrigin: Origin, target = language) => {
@@ -194,7 +225,7 @@ export default function Home() {
       await translateUnits(result.units, id, controller, result.origin, target);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (error instanceof NoCaptionsError) startLegacyStream(controller, id, target);
+      if (error instanceof NoCaptionsError) void startSegments(controller, id, target);
       else setPhase("failed");
     }
   };
@@ -440,7 +471,7 @@ export default function Home() {
             subtitleDirection={selectedLanguage.dir}
             isFocusMode={isFocusMode}
             isLocked={!(phase === "done" || phase === "official" || phase === "cached" || (!busy && cues.length > 0))}
-            onDurationChange={() => undefined}
+            onDurationChange={seconds => { if (videoId && seconds > 0) durationRef.current = { id: videoId, seconds }; }}
             onToggleFocusMode={() => setIsFocusMode(value => !value)}
             syncOffsetMs={syncOffsetMs}
             onSyncOffsetChange={changeOffset}
@@ -471,4 +502,3 @@ export default function Home() {
     </div>
   );
 }
-

@@ -31,11 +31,11 @@ export function registerSegments(app: Express) {
     if (!/^[\w-]{11}$/.test(String(videoId)) || !language || !(start >= 0 && end > start && end - start <= SEGMENT_SECONDS)) {
       return void response.status(400).json({ error: "Invalid segment." });
     }
-    const key = `v:${videoId}:${targetLanguage}:${start}:${end}`;
+    const key = `v2:${videoId}:${targetLanguage}:${start}:${end}`;
     try {
       const saved = await readShared<SubtitleCue[]>(key);
       if (saved) return void response.json({ cues: saved });
-      const prompt = `Subtitle this clip in ${language.label}. Follow the speech; if nobody speaks, use the on-screen subtitles or captions. Translate meaning in context. Return every line in order. "s" and "e" are the start and end in seconds counted from the beginning of the whole video (this clip is ${start} to ${end}). Keep each line short, at most 7 seconds. Return [] if there is nothing to subtitle.`;
+      const prompt = `Subtitle this clip in ${language.label}. Read the picture as well as the audio. If subtitles are burned into the video, translate every one of them, timed to when it is on screen, and use the speech for context and for parts without them. Also translate on-screen text that carries meaning (titles, signs, name captions). Never output one line twice. Translate meaning in context. Return every line in order. "s" and "e" are the start and end in seconds counted from the beginning of the whole video (this clip is ${start} to ${end}). Keep each line short, at most 7 seconds. Return [] if there is nothing to subtitle.`;
       const result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName())}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY?.trim() ?? "" },
@@ -44,7 +44,6 @@ export function registerSegments(app: Express) {
           generationConfig: {
             temperature: 0.1,
             maxOutputTokens: 16_384,
-            mediaResolution: "MEDIA_RESOLUTION_LOW",
             responseMimeType: "application/json",
             responseSchema: { type: "ARRAY", items: { type: "OBJECT", properties: { s: { type: "NUMBER" }, e: { type: "NUMBER" }, t: { type: "STRING" } }, required: ["s", "e", "t"] } },
           },

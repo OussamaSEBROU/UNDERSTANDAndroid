@@ -209,3 +209,9 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 .g-history .g-item > .g-icon-btn { position: absolute; top: 16px; inset-inline-end: 16px; width: 36px; height: 36px; }
 
 .g-history .g-thumb img { aspect-ratio: 16 / 9; object-fit: cover; }
+
+.g-meter { display: flex; flex-direction: column; align-items: center; gap: 4px; order: 3; width: fit-content; margin: 8px auto 0; padding: 4px 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.65); font-size: 0.66rem; font-weight: 600; color: var(--g-muted); }
+.g-meter i { width: 84px; height: 3px; border-radius: 9px; overflow: hidden; background: rgba(29, 99, 255, 0.15); }
+.g-meter b { display: block; height: 100%; background: #1d63ff; }
+.g-hero { display: flex; flex-direction: column; }
+.g-hero .g-icon-btn { top: 6px; }

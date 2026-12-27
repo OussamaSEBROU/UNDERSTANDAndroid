@@ -17,8 +17,8 @@ const positiveInteger = (name: string, fallback: number) => {
 const quotaLimits = {
   rpm: positiveInteger("FREE_VIDEO_RPM", 1),
   tpm: positiveInteger("FREE_VIDEO_TPM", 120_000),
-  rpd: positiveInteger("FREE_VIDEO_RPD", 16),
-  tpd: positiveInteger("FREE_VIDEO_TPD", 600_000),
+  rpd: Number.MAX_SAFE_INTEGER, // daily barrier is per user only
+  tpd: Number.MAX_SAFE_INTEGER,
 };
 const MAX_OUTPUT_TOKENS = positiveInteger("FREE_VIDEO_MAX_OUTPUT_TOKENS", 6_144);
 const RESERVED_VIDEO_TOKENS = positiveInteger("FREE_VIDEO_FALLBACK_TOKENS", 100_000) + MAX_OUTPUT_TOKENS;
@@ -137,6 +137,7 @@ const toActualTotalTokens = (usage?: Usage) => {
 };
 
 async function consumeProviderSse(job: StreamJob, apiKey: string): Promise<number | undefined> {
+  console.info("[Fallback] no captions reached the server for this video, translating the video itself:", job.youtubeUrl);
   const response = await fetch(INTERACTIONS_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },

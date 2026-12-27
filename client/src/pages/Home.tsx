@@ -3,6 +3,7 @@ import { GlassSheet } from "@/components/GlassSheet";
 import { setBackgroundWork } from "@/lib/backgroundTask";
 import { DailyMeter } from "@/components/DailyMeter";
 import { transcribeVideo } from "@/lib/segments";
+import { notifyReady, onSharedLink } from "@/lib/device";
 import { AccessForm } from "@/components/AccessForm";
 import { checkQuota, postJson, type Quota } from "@/lib/quota";
 import { loadPosition } from "@/lib/watchPosition";
@@ -281,6 +282,7 @@ export default function Home() {
     if (!ready) return;
     setUrl(""); // free the field for the next video
     const { id, language: target } = jobRef.current;
+    if (phase === "done") notifyReady("Understand", interfaceLanguage === "ar" ? "ترجمتك جاهزة، اضغط للمشاهدة" : "Your translation is ready. Tap to watch.");
     if (phase === "done" && id) void postJson("/api/video-info", { video: id, title: localStorage.getItem(`understand:title:${id}`) ?? "", seconds: (cues[cues.length - 1]?.endMs ?? 0) / 1000 }).catch(() => undefined);
     if (id && cues.length > 0) saveCachedCues(id, target, cues, true);
   }, [ready]);
@@ -308,6 +310,15 @@ export default function Home() {
     setUrl("");
     setLocalError(null);
   };
+
+  const sharedRef = useRef((_link: string) => {});
+  sharedRef.current = link => {
+    setMenuOpen(false);
+    setShowIntro(false);
+    setUrl(link);
+    void begin(link);
+  };
+  useEffect(() => onSharedLink(link => sharedRef.current(link)), []);
 
   // Android back button: close what is open, then go home, and only then leave the app.
   const backRef = useRef(() => {});

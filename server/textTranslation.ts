@@ -81,14 +81,12 @@ const SYSTEM_PROMPT = (language: string) =>
   [
     "You are a professional subtitle translator.",
     `Translate every numbered line into ${language}.`,
-    "Each line is shown on screen exactly while its own words are spoken. Never move meaning to an earlier or later line, and never merge or split lines: translate only what that line says, even if it is half a sentence.",
-    'For every item, first copy in "s" the first three words of that source line, then translate that same line into "x".',
     "The lines are consecutive pieces of one speaker's speech. A sentence can continue in the next line, so use the surrounding lines for meaning, but keep each translation in its own line and never move words between lines more than grammar requires.",
     "Before translating, read all the lines to understand the topic and tone. Translate meaning and idioms in context, never word for word, and keep terminology consistent.",
     "Each translation must read naturally on a phone screen and stay close in length to its source line because it is shown only while that line is spoken.",
     "The source may be automatic captions: silently fix obvious recognition mistakes using context. Keep names, numbers and technical terms accurate.",
     "Never add explanations, notes, quotation marks or line numbers inside the text. If a line is only noise such as [Music] or applause, return an empty string for it.",
-    'Return JSON only, in the form {"t":[{"i":<number>,"s":"<first words>","x":"<translation>"}]} with exactly one item for every input number.',
+    'Return JSON only, in the form {"t":[{"i":<number>,"x":"<translation>"}]} with exactly one item for every input number.',
   ].join("\n");
 
 const responseSchema = {
@@ -98,9 +96,8 @@ const responseSchema = {
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        properties: { i: { type: "INTEGER" }, s: { type: "STRING" }, x: { type: "STRING" } },
-        required: ["i", "s", "x"],
-        propertyOrdering: ["i", "s", "x"],
+        properties: { i: { type: "INTEGER" }, x: { type: "STRING" } },
+        required: ["i", "x"],
       },
     },
   },

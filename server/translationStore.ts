@@ -1,5 +1,9 @@
 import { sql } from "drizzle-orm";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getDb } from "./db";
+
+/** True while a user asks to translate again: saved copies are ignored, then replaced. */
+export const fresh = new AsyncLocalStorage<boolean>();
 
 /** Permanent translations shared by all users: one video + language is paid for once. */
 let ready: Promise<unknown> | null = null;
@@ -12,6 +16,7 @@ const open = async () => {
 };
 
 export async function readShared<T>(key: string): Promise<T | null> {
+  if (fresh.getStore()) return null;
   try {
     const db = await open();
     if (!db) return null;
@@ -27,7 +32,8 @@ export async function readShared<T>(key: string): Promise<T | null> {
 export async function writeShared(key: string, value: unknown) {
   try {
     const db = await open();
-    await db?.execute(sql`INSERT IGNORE INTO translation_cache (cacheKey, payload) VALUES (${key}, ${JSON.stringify(value)})`);
+    const verb = fresh.getStore() ? sql`REPLACE` : sql`INSERT IGNORE`;
+    await db?.execute(sql`${verb} INTO translation_cache (cacheKey, payload) VALUES (${key}, ${JSON.stringify(value)})`);
   } catch (error) {
     ready = null;
     console.warn("[Cache] write failed:", error);

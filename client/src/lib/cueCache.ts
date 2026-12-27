@@ -3,7 +3,7 @@ import type { SubtitleCue } from "../../../shared/translation";
 /** Finished translations are kept on the phone: reopening a video costs nothing. */
 const PREFIX = "understand:cues:v2:";
 const INDEX_KEY = "understand:cues:index";
-const MAX_VIDEOS = 25;
+const MAX_VIDEOS = 200;
 
 type Stored = { at: number; complete: boolean; cues: [number, number, string, string][] };
 
@@ -25,8 +25,20 @@ export const saveCachedCues = (videoId: string, language: string, cues: Subtitle
   try {
     const key = `${PREFIX}${videoId}:${language}`;
     const payload: Stored = { at: Date.now(), complete, cues: cues.map(cue => [cue.startMs, cue.endMs, cue.translated, cue.source]) };
-    localStorage.setItem(key, JSON.stringify(payload));
     const index: string[] = JSON.parse(localStorage.getItem(INDEX_KEY) ?? "[]");
+    // When the phone storage is full, drop the oldest text but keep the video listed:
+    // the server still has its translation.
+    const older = index.filter(item => item !== key);
+    for (;;) {
+      try {
+        localStorage.setItem(key, JSON.stringify(payload));
+        break;
+      } catch {
+        const victim = older.pop();
+        if (!victim) break;
+        localStorage.removeItem(victim);
+      }
+    }
     const next = [key, ...index.filter(item => item !== key)];
     for (const old of next.splice(MAX_VIDEOS)) localStorage.removeItem(old);
     localStorage.setItem(INDEX_KEY, JSON.stringify(next));

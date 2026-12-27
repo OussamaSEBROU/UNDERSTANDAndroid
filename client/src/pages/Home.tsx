@@ -26,7 +26,7 @@ import {
   type SubtitleCue,
   type TargetLanguageCode,
 } from "../../../shared/translation";
-import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X, ArrowLeft, Trash2, Check, RefreshCw } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileText, Languages, Loader2, RotateCcw, Focus, Menu, X, ArrowLeft, Trash2, Check, RefreshCw, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import "@/glass.css";
 
@@ -354,6 +354,13 @@ export default function Home() {
     setBackgroundWork(busy, interfaceLanguage === "ar" ? "الترجمة قيد المعالجة…" : "Your translation is being prepared…");
   }, [busy]);
 
+  const stopTranslation = () => {
+    stopAll();
+    setCues([]);
+    setProgress({ done: 0, total: 0 });
+    setPhase("idle");
+  };
+
   const statusText: Record<Phase, string | null> = {
     idle: null,
     fetching: sc.stepFetching,
@@ -476,6 +483,7 @@ export default function Home() {
         {!isFocusMode && busy && (
           <section className="g-glass g-card g-status">
             <ProcessingSteps steps={[sc.stepFetching, phase === "legacy" ? sc.stepFallbackAudio : sc.stepTranslating, t.preparingNextSegment]} active={phase === "fetching" ? 0 : phase === "translating" && percent >= 90 ? 2 : 1} detail={phase === "translating" ? `${percent}%` : undefined} />
+            <button type="button" className="g-stop" onClick={stopTranslation}><Square className="size-3" aria-hidden="true" />{interfaceLanguage === "ar" ? "إيقاف المعالجة" : "Stop processing"}</button>
           </section>
         )}
 

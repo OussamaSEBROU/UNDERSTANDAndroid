@@ -15,3 +15,4 @@ return '<div class="c"><b>'+esc(u.email||u.device.slice(0,8))+"</b> · "+esc(u.s
 $("o").onclick=async e=>{const{d,a,v}=e.target.dataset;if(v){if(confirm("Delete the shared translation of "+v+"? The next one becomes the original.")){await post("/admin/reset",{video:v});alert("Done")}return}if(!a)return;const days=a==="defer"?prompt("Days?","3"):1;if(!days||!confirm(a+"?"))return;await post("/admin/decide",{device:d,action:a,days});load()};
 setInterval(()=>{if($("k").value&&!document.querySelector("details[open]"))load()},30000);
 </script>`;
+

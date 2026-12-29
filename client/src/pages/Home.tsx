@@ -203,6 +203,7 @@ export default function Home() {
     if (!offer) return;
     stopAll();
     jobRef.current = { id: offer.id, language: offer.language };
+    localStorage.setItem(`understand:orig:${offer.id}:${offer.language}`, "1");
     partialRef.current = false;
     setLocalError(null);
     setOrigin(null);
@@ -327,10 +328,16 @@ export default function Home() {
     const { id, language: target } = jobRef.current;
     if (phase === "done") notifyReady("Understand", interfaceLanguage === "ar" ? "ترجمتك جاهزة، اضغط للمشاهدة" : "Your translation is ready. Tap to watch.");
     // the first complete translation becomes the original for everyone
-    if (phase === "done" && id && !ownRef.current && !partialRef.current) void postJson("/api/original/publish", { videoId: id, language: target, cues }).catch(() => undefined);
+    // the phone remembers whether it holds the original: only that copy may go back to the server
+    const holds = `understand:orig:${id}:${target}`;
+    if (phase === "done") {
+      if (!ownRef.current && !partialRef.current) localStorage.setItem(holds, "1");
+      else localStorage.removeItem(holds);
+    }
+    if (id && cues.length > 0 && localStorage.getItem(holds)) void postJson("/api/original/publish", { videoId: id, language: target, cues }).catch(() => undefined);
     if (phase === "done" && id) void postJson("/api/video-info", { video: id, title: localStorage.getItem(`understand:title:${id}`) ?? "", seconds: (cues[cues.length - 1]?.endMs ?? 0) / 1000 }).catch(() => undefined);
     if (id && cues.length > 0) saveCachedCues(id, target, cues, !partialRef.current);
-  }, [ready]);
+  }, [ready, videoId]);
 
   useEffect(() => {
     if (videoId) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -343,7 +350,11 @@ export default function Home() {
   const history = listCachedVideos().filter(item => item.id !== videoId);
 
   const removeSaved = () => {
-    if (toDelete) removeCachedVideo(toDelete.id, toDelete.language);
+    if (toDelete) {
+      removeCachedVideo(toDelete.id, toDelete.language);
+      localStorage.removeItem(`understand:orig:${toDelete.id}:${toDelete.language}`);
+      void postJson("/api/removed", { video: toDelete.id, language: toDelete.language }).catch(() => undefined);
+    }
     setToDelete(null);
   };
 

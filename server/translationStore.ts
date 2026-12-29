@@ -72,8 +72,7 @@ export async function dropParts(videoId: string, language: string) {
   await db?.execute(sql`DELETE FROM translation_use WHERE ${match}`);
 }
 
-/** Removes what nobody asked for in six months, and anything saved 20 months ago even if still used.
- *  Returns the removed originals. Phones keep their own copies. */
+/** Removes what nobody asked for in six months and returns the removed originals. */
 export async function expireUnused(now = Date.now()) {
   const db = await open();
   if (!db) return [];
@@ -81,9 +80,5 @@ export async function expireUnused(now = Date.now()) {
   const [rows] = (await db.execute(sql`SELECT cacheKey FROM translation_use WHERE lastUsed < ${limit}`)) as unknown as [{ cacheKey: string }[]];
   await db.execute(sql`DELETE c FROM translation_cache c JOIN translation_use u ON u.cacheKey = c.cacheKey WHERE u.lastUsed < ${limit}`);
   await db.execute(sql`DELETE FROM translation_use WHERE lastUsed < ${limit}`);
-  const oldest = sql`createdAt < FROM_UNIXTIME(${Math.floor((now - 608 * DAY) / 1000)})`;
-  const [aged] = (await db.execute(sql`SELECT cacheKey FROM translation_cache WHERE ${oldest}`)) as unknown as [{ cacheKey: string }[]];
-  await db.execute(sql`DELETE u FROM translation_use u JOIN translation_cache c ON c.cacheKey = u.cacheKey WHERE c.${oldest}`);
-  await db.execute(sql`DELETE FROM translation_cache WHERE ${oldest}`);
-  return [...rows, ...aged].filter(row => row.cacheKey.startsWith("o:")).map(row => row.cacheKey.split(":").slice(1));
+  return rows.filter(row => row.cacheKey.startsWith("o:")).map(row => row.cacheKey.split(":").slice(1));
 }

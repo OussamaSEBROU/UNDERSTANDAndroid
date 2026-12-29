@@ -4,7 +4,7 @@ import type { Express, Request, Response } from "express";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
 import { forgetVideo } from "./textTranslation";
-import { deleteShared, fresh, readShared, writeShared } from "./translationStore";
+import { deleteShared, dropParts, expireUnused, fresh, readShared, writeShared } from "./translationStore";
 import { adminPage } from "./adminPage";
 
 const DAILY = 20;
@@ -20,6 +20,9 @@ async function q<T = any>(query: SQL): Promise<T[]> {
     await db.execute(sql`CREATE TABLE IF NOT EXISTS ul_users (device varchar(80) PRIMARY KEY, email varchar(191), codeHash varchar(64), codeExpires bigint, codeTries int DEFAULT 0, codeSentAt bigint, verified int DEFAULT 0, status varchar(12) DEFAULT 'normal', openAt bigint, bonus int DEFAULT 0, reason text, minutes int, seenAt bigint)`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS ul_videos (device varchar(80), video varchar(20), day char(10), title varchar(255), seconds int DEFAULT 0, createdAt bigint, PRIMARY KEY (device, video))`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS ul_calls (id bigint AUTO_INCREMENT PRIMARY KEY, device varchar(80), tokens int, at bigint, INDEX (at))`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS ul_daily (device varchar(80), day char(10), requests int, tokens bigint, PRIMARY KEY (device, day))`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS ul_holders (device varchar(80), video varchar(20), PRIMARY KEY (device, video))`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS ul_deleted (id bigint AUTO_INCREMENT PRIMARY KEY, video varchar(20), language varchar(8), reason varchar(10), device varchar(80), at bigint)`);
   })().catch(error => { ready = null; throw error; });
   await ready;
   const [rows] = (await db.execute(query)) as unknown as [T[]];
@@ -85,6 +88,17 @@ function meter(rows: { device: string; m: number; r: number; t: number }[]) {
   return out;
 }
 
+const logDeleted = (video: string, language: string, reason: string, device = "") =>
+  q(sql`INSERT INTO ul_deleted (video, language, reason, device, at) VALUES (${video}, ${language}, ${reason}, ${device}, ${Date.now()})`);
+
+/** Daily upkeep: 30 days of detail, then one line per user per day, kept for good. */
+export async function upkeep(now = Date.now()) {
+  const cutoff = Math.floor(now / 86_400_000 - 30) * 86_400_000;
+  await q(sql`INSERT INTO ul_daily (device, day, requests, tokens) SELECT device, DATE_FORMAT(DATE_ADD('1970-01-01', INTERVAL FLOOR(at / 86400000) DAY), '%Y-%m-%d') AS d, COUNT(*), COALESCE(SUM(tokens), 0) FROM ul_calls WHERE at < ${cutoff} GROUP BY device, d ON DUPLICATE KEY UPDATE requests = requests + VALUES(requests), tokens = tokens + VALUES(tokens)`);
+  await q(sql`DELETE FROM ul_calls WHERE at < ${cutoff}`);
+  for (const [video, language] of await expireUnused(now)) await logDeleted(video, language, "expired");
+}
+
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const isAdmin = (request: Request) => {
   const expected = process.env.ADMIN_KEY;
@@ -93,6 +107,11 @@ const isAdmin = (request: Request) => {
 const mailsByIp = new Map<string, number>();
 
 export function registerUsage(app: Express) {
+  const run = () => void upkeep().catch(error => console.warn("[Usage] upkeep:", error));
+  if (process.env.DATABASE_URL) {
+    setTimeout(run, 30_000).unref();
+    setInterval(run, 86_400_000).unref();
+  }
   app.use(["/api/translate-batch", "/api/transcribe-segment", "/api/video/translate-stream"], async (request, response, next) => {
     const device = deviceOf(request);
     const raw = String(request.body?.videoId ?? request.query.youtubeUrl ?? "");
@@ -134,7 +153,9 @@ export function registerUsage(app: Express) {
 
   route("/api/original", async (_device, request, response) => {
     const key = originalKey(request.body);
-    response.json({ cues: key ? await readShared(key) : null });
+    const cues = key ? await readShared(key) : null;
+    if (cues) await q(sql`INSERT IGNORE INTO ul_holders (device, video) VALUES (${_device}, ${request.body.videoId})`);
+    response.json({ cues });
   });
 
   route("/api/original/publish", async (device, request, response) => {
@@ -142,8 +163,9 @@ export function registerUsage(app: Express) {
     const { cues } = request.body;
     const valid = Array.isArray(cues) && cues.length > 0 && cues.length <= 8000 && cues.every(cue => Number.isFinite(cue?.startMs) && Number.isFinite(cue?.endMs) && typeof cue?.translated === "string" && cue.translated.length <= 600);
     // only from a phone that really processed this video
-    if (!key || !valid || !(await q(sql`SELECT 1 FROM ul_videos WHERE device = ${device} AND video = ${request.body.videoId}`)).length) return response.status(400).json({ error: "original" });
+    if (!key || !valid || !(await q(sql`SELECT 1 FROM ul_videos WHERE device = ${device} AND video = ${request.body.videoId} UNION SELECT 1 FROM ul_holders WHERE device = ${device} AND video = ${request.body.videoId}`)).length) return response.status(400).json({ error: "original" });
     await writeShared(key, cues);
+    await dropParts(request.body.videoId, request.body.language);
     response.json({ ok: true });
   });
 
@@ -153,6 +175,12 @@ export function registerUsage(app: Express) {
     if (!/^[\w-]{11}$/.test(video)) return response.status(400).json({ error: "video" });
     await deleteShared(video);
     forgetVideo(video);
+    await logDeleted(video, "all", "reset");
+    response.json({ ok: true });
+  });
+
+  route("/api/removed", async (device, request, response) => {
+    await logDeleted(String(request.body.video).slice(0, 20), String(request.body.language).slice(0, 8), "phone", device);
     response.json({ ok: true });
   });
 
@@ -206,7 +234,16 @@ export function registerUsage(app: Express) {
     const [all] = await q(sql`SELECT COUNT(*) AS n, SUM(tokens) AS t, MAX(at) AS last FROM ul_calls`);
     const calls = Object.fromEntries(users.map(user => [user.device, meter(rows.filter(row => row.device === user.device))]));
     const videos = await q(sql`SELECT device, video, day, title, seconds FROM ul_videos ORDER BY createdAt DESC LIMIT 3000`);
-    response.json({ users, calls, total: meter(rows), all, videos, today: today() });
+    const daily = await q(sql`SELECT device, day, requests, tokens FROM ul_daily ORDER BY day DESC LIMIT 5000`);
+    const deleted = await q(sql`SELECT d.video, d.language, d.reason, d.device, d.at, (SELECT MAX(title) FROM ul_videos v WHERE v.video = d.video) AS title FROM ul_deleted d ORDER BY d.id DESC LIMIT 500`);
+    const [size] = await q(sql`SELECT SUM(data_length + index_length) AS bytes FROM information_schema.tables WHERE table_schema = DATABASE()`);
+    const [saved] = await q(sql`SELECT COUNT(*) AS n, SUM(LENGTH(payload)) AS bytes FROM translation_cache`).catch(() => [{ n: 0, bytes: 0 }]);
+    for (const row of daily) {
+      all.n = Number(all.n) + Number(row.requests);
+      all.t = Number(all.t ?? 0) + Number(row.tokens);
+    }
+    const storage = { used: Math.max(Number(size.bytes ?? 0), Number(saved.bytes ?? 0)), quota: (Number(process.env.DB_QUOTA_MB) || 5120) * 1048576, rows: Number(saved.n), translations: Number(saved.bytes ?? 0) };
+    response.json({ users, calls, total: meter(rows), all, videos, daily, deleted, storage, today: today() });
   });
 
   route("/admin/decide", async (_device, request, response) => {

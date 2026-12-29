@@ -231,3 +231,6 @@ body, [dir="rtl"], button, input, select, textarea { font-family: "Understand Ar
 .g-stop { display: flex; align-items: center; gap: 8px; margin: 16px auto 0; padding: 9px 18px; border-radius: 99px; background: rgba(255, 255, 255, 0.85); color: var(--g-ink); font-size: 0.76rem; font-weight: 700; }
 .g-stop svg { fill: currentColor; }
 [data-theme="dark"] .g-stop { background: rgba(60, 86, 160, 0.28); }
+
+.g-focus-subtitle { position: absolute; inset-inline: 0; top: min(calc(50% + 28.2vw + 22px), 80%); padding: 0 14px; text-align: center; pointer-events: none; }
+.g-focus { touch-action: manipulation; }

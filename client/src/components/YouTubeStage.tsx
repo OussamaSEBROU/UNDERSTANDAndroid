@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { loadPosition, savePosition } from "@/lib/watchPosition";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useVideoSync } from "@/hooks/useVideoSync";
@@ -118,7 +119,9 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
   const [menuOpen, setMenuOpen] = useState(false);
   const [touchedAt, setTouchedAt] = useState(0);
   const showControls = controlsOpen || !isPlaying || menuOpen;
-  const reveal = () => { setControlsOpen(true); setTouchedAt(Date.now()); };
+  const [barHidden, setBarHidden] = useState(false);
+  const [focusHost, setFocusHost] = useState<Element | null>(null);
+  const reveal = () => { setBarHidden(false); setControlsOpen(true); setTouchedAt(Date.now()); };
   const tapStage = () => {
     if (!showControls) return reveal();
     if (isPlaying) playerRef.current?.pauseVideo();
@@ -128,6 +131,26 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
   const [isStageFullscreen, setIsStageFullscreen] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  // Focus mode: subtitles sit under the video, and a double tap on the backdrop hides the progress bar.
+  useEffect(() => {
+    const host = isFocusMode ? stageRef.current?.closest(".g-focus") ?? null : null;
+    setFocusHost(host);
+    setBarHidden(false);
+    if (!host) return;
+    let last = 0;
+    const onTap = (event: Event) => {
+      const target = event.target as Element;
+      if (stageRef.current?.contains(target) || target.closest("button")) return;
+      const now = Date.now();
+      if (now - last < 350) {
+        setBarHidden(value => !value);
+        last = 0;
+      } else last = now;
+    };
+    host.addEventListener("pointerup", onTap);
+    return () => host.removeEventListener("pointerup", onTap);
+  }, [isFocusMode]);
+
   const activeCue = useVideoSync(playerRef, cues, { offsetMs: syncOffsetMs });
 
   const [scrub, setScrub] = useState<number | null>(null);
@@ -319,7 +342,7 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
             </button>
           ))}
           {flash && <span dir="ltr" className={`pointer-events-none absolute top-[28%] z-30 text-lg font-black text-white ${flash === "+10" ? "right-[12%]" : "left-[12%]"}`}>{flash}</span>}
-          <div onPointerDown={reveal} onInput={reveal} className={`g-zen ${showControls ? "" : "is-hidden"} absolute inset-x-3 ${isStageFullscreen ? "bottom-20" : "bottom-3"} z-30 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 backdrop-blur-md sm:inset-x-4`} dir="ltr">
+          <div onPointerDown={reveal} onInput={reveal} className={`g-zen ${showControls && !barHidden ? "" : "is-hidden"} absolute inset-x-3 ${isStageFullscreen ? "bottom-20" : "bottom-3"} z-30 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 backdrop-blur-md sm:inset-x-4`} dir="ltr">
             <input
               type="range"
               min="0"
@@ -396,13 +419,17 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
           <Minimize2 className="size-4" aria-hidden="true" />
         </button>
       )}
-      {activeCue?.translated && (
-        <div className="subtitle-layer pointer-events-none absolute inset-x-0 bottom-[13%] z-25 px-3 text-center sm:bottom-[11%] sm:px-14" dir={subtitleDirection}>
-          <p className={`inline rounded-xl bg-black/50 px-3 py-1.5 font-bold leading-snug tracking-normal text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.95)] backdrop-blur-md ${subtitleSizeClasses[subtitleSize]}`}>
+      {activeCue?.translated && (() => {
+        const below = !!focusHost && !isStageFullscreen;
+        const layer = (
+        <div className={below ? "g-focus-subtitle" : "subtitle-layer pointer-events-none absolute inset-x-0 bottom-[13%] z-25 px-3 text-center sm:bottom-[11%] sm:px-14"} dir={subtitleDirection}>
+          <p className={`inline rounded-xl bg-black/15 px-3 py-1.5 font-bold leading-snug tracking-normal text-white [text-shadow:0_0_2px_#000,0_1px_3px_#000,0_0_8px_rgba(0,0,0,0.85)] ${subtitleSizeClasses[subtitleSize]}`}>
             {activeCue.translated}
           </p>
         </div>
-      )}
+        );
+        return below ? createPortal(layer, focusHost) : layer;
+      })()}
       {videoId && isLocked && (
         <div className="absolute inset-0 z-40 bg-cover bg-center" style={{ backgroundImage: `url(https://i.ytimg.com/vi/${videoId}/hqdefault.jpg)` }} />
       )}

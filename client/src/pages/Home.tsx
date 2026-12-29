@@ -315,6 +315,7 @@ export default function Home() {
     setCues([]);
     setVideoId(id);
     jobRef.current = { id, language };
+    ownRef.current = true; // an uploaded file stays on this phone, never the shared original
     await translateUnits(units, id, controller, "file");
   };
 

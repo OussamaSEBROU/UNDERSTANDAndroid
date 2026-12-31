@@ -225,7 +225,25 @@ export default function Home() {
     return quota?.allowed === false;
   };
 
+  // The server can take seconds to wake up: answer the tap at once and ignore repeats.
+  const [checking, setChecking] = useState(false);
+  const checkingRef = useRef(false);
+  const wakeServer = () => void fetch(apiUrl("/health")).catch(() => undefined);
+  useEffect(wakeServer, []);
+
   const begin = async (rawUrl = url, target = language, again = false) => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    setChecking(true);
+    try {
+      await startTranslation(rawUrl, target, again);
+    } finally {
+      checkingRef.current = false;
+      setChecking(false);
+    }
+  };
+
+  const startTranslation = async (rawUrl: string, target: TargetLanguageCode, again: boolean) => {
     const id = getYouTubeVideoId(rawUrl);
     if (!id) {
       setVideoId(null);
@@ -372,8 +390,8 @@ export default function Home() {
   sharedRef.current = link => {
     setMenuOpen(false);
     setShowIntro(false);
-    setUrl(link);
-    void begin(link);
+    showVideo(link);
+    wakeServer();
   };
   useEffect(() => onSharedLink(link => sharedRef.current(link)), []);
 
@@ -522,9 +540,9 @@ export default function Home() {
                 {TRANSLATION_LANGUAGES.find(item => item.code === language)?.label}
               </button>
               <div className="g-actions">
-                <button type="submit" disabled={!url.trim() || busy} className="g-btn">
-                  {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="size-4 g-flip" aria-hidden="true" />}
-                  {busy ? t.prepare : t.translate}
+                <button type="submit" disabled={!url.trim() || busy || checking} className="g-btn">
+                  {busy || checking ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="size-4 g-flip" aria-hidden="true" />}
+                  {busy || checking ? t.prepare : t.translate}
                 </button>
                 <button type="button" className="g-link" onClick={() => fileRef.current?.click()}>
                   <FileText className="size-4" aria-hidden="true" /> {sc.uploadSubtitles}
@@ -600,4 +618,3 @@ export default function Home() {
     </div>
   );
 }
-

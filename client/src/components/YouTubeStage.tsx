@@ -151,6 +151,61 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
     return () => host.removeEventListener("pointerup", onTap);
   }, [isFocusMode]);
 
+  // Pinch to zoom the picture in focus mode and full screen. Controls and subtitles keep their size.
+  const canZoom = isFocusMode || isStageFullscreen;
+  const [zoom, setZoom] = useState({ scale: 1, x: 0, y: 0 });
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const pinchedRef = useRef(false);
+  useEffect(() => {
+    setZoom({ scale: 1, x: 0, y: 0 });
+    const stage = stageRef.current;
+    if (!stage || !canZoom) return;
+    let start: { gap: number; x: number; y: number; zoom: typeof zoom } | null = null;
+    const read = (touches: TouchList) => ({
+      gap: Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY) || 1,
+      x: (touches[0].clientX + touches[1].clientX) / 2,
+      y: (touches[0].clientY + touches[1].clientY) / 2,
+    });
+    const down = (event: TouchEvent) => {
+      if (event.touches.length === 1) pinchedRef.current = false;
+      if (event.touches.length !== 2) return;
+      pinchedRef.current = true;
+      start = { ...read(event.touches), zoom: zoomRef.current };
+    };
+    const move = (event: TouchEvent) => {
+      if (!start || event.touches.length !== 2) return;
+      event.preventDefault();
+      const now = read(event.touches);
+      const scale = Math.min(4, Math.max(1, (start.zoom.scale * now.gap) / start.gap));
+      // two fingers also drag the enlarged picture, never past its edges
+      const limit = (value: number, size: number) => Math.max(-(size * (scale - 1)) / 2, Math.min((size * (scale - 1)) / 2, value));
+      setZoom({ scale, x: limit(start.zoom.x + now.x - start.x, stage.clientWidth), y: limit(start.zoom.y + now.y - start.y, stage.clientHeight) });
+    };
+    const up = (event: TouchEvent) => {
+      if (event.touches.length < 2) start = null;
+    };
+    // the fingers leaving after a pinch must not count as a tap
+    const swallow = (event: Event) => {
+      if (pinchedRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    stage.addEventListener("touchstart", down, { passive: true });
+    stage.addEventListener("touchmove", move, { passive: false });
+    stage.addEventListener("touchend", up);
+    stage.addEventListener("touchend", swallow, true);
+    stage.addEventListener("click", swallow, true);
+    return () => {
+      stage.removeEventListener("touchstart", down);
+      stage.removeEventListener("touchmove", move);
+      stage.removeEventListener("touchend", up);
+      stage.removeEventListener("touchend", swallow, true);
+      stage.removeEventListener("click", swallow, true);
+    };
+  }, [canZoom, videoId]);
+
   const activeCue = useVideoSync(playerRef, cues, { offsetMs: syncOffsetMs });
 
   const [scrub, setScrub] = useState<number | null>(null);
@@ -303,9 +358,11 @@ export function YouTubeStage({ videoId, cues, subtitleDirection, isFocusMode, is
   }, [t.playerLoadError, videoId]);
 
   return (
-    <section ref={stageRef} className="youtube-stage g-stage relative aspect-video w-full overflow-hidden touch-manipulation" aria-label={t.playerLabel} aria-busy={videoId ? !isPlayerReady : undefined}>
+    <section ref={stageRef} className={`youtube-stage g-stage relative aspect-video w-full overflow-hidden ${canZoom ? "touch-none [&_button]:touch-none" : "touch-manipulation"}`} aria-label={t.playerLabel} aria-busy={videoId ? !isPlayerReady : undefined}>
       {videoId ? (
-        <div ref={mountRef} className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full" />
+        <div className="h-full w-full" style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, touchAction: canZoom ? "none" : undefined }}>
+          <div ref={mountRef} className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full" />
+        </div>
       ) : (
         <div className="flex h-full items-center justify-center px-8 text-center">
           <div className="w-full max-w-xl g-empty py-6">
